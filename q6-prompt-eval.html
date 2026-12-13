@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q6: Prompt Evaluation System</title>
+  <meta name="claude:search" content="A prompt evaluation tool: a small dataset of questions with expected keywords is sent to Claude one by one, each answer is marked pass or fail by keyword match, and an accuracy score is shown. Comes with Android and Java question sets, lets you add or delete questions, and runs through the viewer's own Claude account on claude.ai, an API key, or a sample mode. White cards with teal accents.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap">
+  <style>
+    :root {
+      --accent: #0D9488;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --r: 10px; --sh: 0 2px 10px rgba(0,0,0,.07);
+      --f: 'Inter', system-ui, sans-serif; --fm: 'Space Mono', monospace;
+      --pass-bg: #F0FDF4; --pass-border: #BBF7D0;
+      --fail-bg: #FEF2F2; --fail-border: #FECACA;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450;
+        --sh: 0 2px 10px rgba(0,0,0,.3);
+        --pass-bg: rgba(22,163,74,.12); --pass-border: rgba(22,163,74,.25);
+        --fail-bg: rgba(220,38,38,.12); --fail-border: rgba(220,38,38,.25);
+        color-scheme: dark;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); margin: 0; min-height: 100vh; }
+    .page { max-width: 860px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 22px; }
+    .mod-header { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r); box-shadow: var(--sh); }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 6px; }
+    .mod-title { font-size: 20px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 13px; color: var(--fg-m); margin: 3px 0 0; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 22px; box-shadow: var(--sh); }
+    .card-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); margin-bottom: 16px; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--fg-m); padding: 8px 12px; border-bottom: 2px solid var(--border); text-align: left; }
+    td { padding: 11px 12px; border-bottom: 1px solid var(--border); font-size: 14px; vertical-align: middle; }
+    td:first-child { font-weight: 700; color: var(--fg-m); width: 36px; }
+    tbody tr:last-child td { border-bottom: none; }
+    code { background: var(--bg); padding: 2px 7px; border-radius: 4px; font-family: var(--fm); font-size: 12px; border: 1px solid var(--border); }
+    .del-btn { background: none; border: 1px solid #FECACA; color: #DC2626; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--f); transition: background .12s; white-space: nowrap; }
+    .del-btn:hover { background: #FEE2E2; }
+    @media (prefers-color-scheme: dark) {
+      .del-btn { border-color: rgba(220,38,38,.4); color: #FCA5A5; }
+      .del-btn:hover { background: rgba(220,38,38,.15); }
+    }
+    .empty-state { text-align: center; padding: 24px; color: var(--fg-m); font-size: 13px; font-style: italic; }
+
+    .add-form { display: flex; flex-direction: column; gap: 12px; }
+    .add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 600px) { .add-row { grid-template-columns: 1fr; } }
+    .fg { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 12px; font-weight: 500; color: var(--fg-m); }
+    input[type=text], textarea {
+      width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f);
+      outline: none; transition: border-color .15s;
+    }
+    input[type=text]:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
+    .hint { font-size: 11px; color: var(--fg-m); margin-top: 2px; }
+
+    .btn { padding: 10px 22px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; font-family: var(--f); display: inline-flex; align-items: center; gap: 8px; transition: opacity .15s; }
+    .btn:hover { opacity: .88; } .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-p { background: var(--accent); color: #fff; }
+    .btn-sec { background: var(--bg); border: 1px solid var(--border); color: var(--fg); }
+    .btn-sec:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+    .sp { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .run-row { display: flex; align-items: center; gap: 14px; }
+    .prog { font-size: 13px; color: var(--fg-m); }
+
+    .result-row { border-radius: 8px; padding: 13px 16px; margin-bottom: 10px; border-width: 1px; border-style: solid; }
+    .result-row.pass { background: var(--pass-bg); border-color: var(--pass-border); }
+    .result-row.fail { background: var(--fail-bg); border-color: var(--fail-border); }
+    .rq { font-size: 14px; font-weight: 600; margin-bottom: 5px; }
+    .rkw { font-size: 12px; color: var(--fg-m); margin-bottom: 5px; }
+    .rans { font-size: 13px; line-height: 1.55; }
+    .accuracy { background: var(--accent); color: #fff; border-radius: 12px; padding: 28px 24px; text-align: center; }
+    .acc-num { font-size: 56px; font-weight: 700; line-height: 1; }
+    .acc-lbl { font-size: 15px; opacity: .85; margin-top: 10px; }
+    [hidden] { display: none !important; }
+    .mod-header > div:nth-child(2) { flex: 1; }
+    .preset-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .preset-row label { font-size: 13px; font-weight: 600; color: var(--fg); }
+    .preset-row select { padding: 8px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .preset-row .cnt { font-size: 12px; color: var(--fg-m); }
+    .result-row.nosample { background: var(--bg); border-color: var(--border); }
+    .form-msg { font-size: 13px; color: #DC2626; }
+    .form-msg.ok { color: #16A34A; }
+    #res-tags:empty { display: none; }
+    /* ── Run mode (Your Claude account / Sample output / Live API) ── */
+    .mode-pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: #FEF3C7; color: #92400E; }
+    .mode-pill.claude, .mode-pill.live { background: #DCFCE7; color: #166534; }
+    .rm-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .rm-modes { display: flex; flex-direction: column; gap: 8px; flex: 1.4; min-width: 260px; }
+    .rm-fields { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 220px; }
+    .rm-fields .fg { display: flex; flex-direction: column; gap: 6px; }
+    label.rm-opt { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--fg); line-height: 1.45; cursor: pointer; font-weight: 400; }
+    label.rm-opt input { margin-top: 3px; accent-color: var(--accent); }
+    label.rm-opt.off { opacity: .55; cursor: not-allowed; }
+    .rm-hint { display: block; font-size: 12px; color: var(--fg-m); }
+    .rm-fields input, .rm-fields select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .rm-fields input:focus, .rm-fields select:focus { border-color: var(--accent); }
+    .rm-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; background: rgba(100,116,139,.12); color: var(--fg-m); }
+    .rm-tag.sample { background: #FEF3C7; color: #92400E; }
+    .rm-tag.claude, .rm-tag.live { background: #DCFCE7; color: #166534; }
+    .rm-note { font-size: 12px; line-height: 1.5; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 7px; padding: 8px 12px; }
+    @media (prefers-color-scheme: dark) {
+      .mode-pill.sample, .rm-tag.sample { background: rgba(245,158,11,.18); color: #FCD34D; }
+      .mode-pill.claude, .mode-pill.live, .rm-tag.claude, .rm-tag.live { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .rm-note { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); color: #FCD34D; }
+    }
+
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Prompt Evaluation System runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/RdaJrDhxaH8CHHLGjn8eNX" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/RdaJrDhxaH8CHHLGjn8eNX';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+<div class="page">
+
+  <div class="mod-header">
+    <span class="mod-num">Q6</span>
+    <div>
+      <h1 class="mod-title">Prompt Evaluation System</h1>
+      <p class="mod-sub">Evaluation Basics &nbsp;·&nbsp; Dataset Scoring &nbsp;·&nbsp; Accuracy Metrics &nbsp;·&nbsp; Pass / Fail</p>
+    </div>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+
+  <div class="card">
+    <div class="card-ttl">Evaluation Dataset</div>
+    <div class="preset-row">
+      <label for="preset">Load a dataset</label>
+      <select id="preset" onchange="loadPreset(this.value)">
+        <option value="general">General knowledge (original)</option>
+        <option value="android">Android basics</option>
+        <option value="java">Java basics</option>
+        <option value="mix">Android + Java interview mix</option>
+      </select>
+      <span class="cnt" id="ds-count"></span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Question</th><th>Expected Keyword</th><th></th></tr>
+      </thead>
+      <tbody id="dataset-body"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-ttl">Add a Question</div>
+    <div class="add-form">
+      <div class="fg">
+        <label for="new-q">Question *</label>
+        <textarea id="new-q" placeholder="e.g. What is the largest planet in the solar system?" maxlength="500" rows="2"></textarea>
+      </div>
+      <div class="add-row">
+        <div class="fg">
+          <label for="new-kw">Expected Keyword * <span class="hint">(case-insensitive, used for scoring)</span></label>
+          <input type="text" id="new-kw" placeholder="e.g. jupiter" maxlength="100">
+        </div>
+        <div class="fg">
+          <label for="new-label">Display Label * <span class="hint">(shown in the dataset table)</span></label>
+          <input type="text" id="new-label" placeholder="e.g. Jupiter" maxlength="100">
+        </div>
+      </div>
+      <div>
+        <button class="btn btn-sec" onclick="addQuestion()">+ Add Question</button>
+        <span class="form-msg" id="add-msg"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="settings">
+    <div class="card-ttl">Run mode &amp; API settings</div>
+    <div class="rm-row">
+      <div class="rm-modes">
+        <label class="rm-opt off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b>: real answers with no API key. Works when this page is opened as a Claude artifact on claude.ai. <span class="rm-hint" id="claude-mode-hint">Checking whether this page is running on claude.ai…</span></span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b>: no API key needed. Shows pre-written example results so the app can be reviewed offline.</span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b>: calls the Claude API directly with your own API key.</span></label>
+      </div>
+      <div class="rm-fields">
+        <div class="fg">
+          <label for="apikey">Claude API key (Live mode only; never saved)</label>
+          <input type="password" id="apikey" placeholder="sk-ant-… (or set API_KEY in the script)" autocomplete="off">
+        </div>
+        <div class="fg">
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="run-row">
+    <button class="btn btn-p" id="run-btn" onclick="runEval()">▶&nbsp; Run Evaluation</button>
+    <div class="sp" id="sp" style="display:none"></div>
+    <span class="prog" id="prog"></span>
+  </div>
+
+  <div id="res-tags"></div>
+  <div id="results"></div>
+
+  <div id="summary" hidden>
+    <div class="accuracy">
+      <div class="acc-num" id="acc-pct">—</div>
+      <div class="acc-lbl" id="acc-detail">Accuracy</div>
+    </div>
+  </div>
+
+  <div class="rm-note" id="sample-note" style="display:none"></div>
+
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PASTE YOUR CLAUDE API KEY BELOW (only needed for Live Claude API mode)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- Run mode: Your Claude account / Sample output / Live Claude API ---------- */
+let runMode = 'sample';
+let claudeSample = null;
+const MODE_LABEL = { sample: '● Sample output mode', claude: '● Your Claude account', live: '● Live Claude API' };
+const MODE_TAG = { sample: 'SAMPLE OUTPUT', claude: 'YOUR CLAUDE ACCOUNT', live: 'LIVE CLAUDE API' };
+
+function setMode(m) {
+  runMode = m;
+  const p = document.getElementById('mode-pill');
+  if (p) { p.className = 'mode-pill ' + m; p.textContent = MODE_LABEL[m]; }
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === m; });
+  if (typeof onModeChange === 'function') onModeChange(m);
+}
+
+/* "Your Claude account" works only inside a Claude artifact on claude.ai. */
+async function detectClaude() {
+  const hint = document.getElementById('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = hint.dataset.na || 'Not available here: open the page on claude.ai to use it.'; return; }
+  document.querySelector('input[name=mode][value=claude]').disabled = false;
+  document.getElementById('claude-mode-lbl').classList.remove('off');
+  hint.textContent = hint.dataset.ok || 'Available: this page is running on claude.ai.';
+  if (runMode === 'sample') setMode('claude');
+}
+
+function accountErrorText(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.';
+  if (code === 'rate_limited') return 'Claude is busy for your account right now. Please wait a minute and try again.';
+  if (code === 'refused') return 'Claude declined this request.';
+  if (code === 'session_expired') return 'Your claude.ai session has expired. Sign in again and reload the page.';
+  if (code === 'sampling_disabled') return 'Claude is not available for this account here.';
+  if (code === 'images_unavailable') return 'Images cannot be sent to Claude from this view.';
+  if (code === 'image_rejected') return 'Claude could not read that image. Try a JPG or PNG under 20 MB.';
+  if (code === 'prompt_too_large') return 'The input is too long for one request. Try a shorter document.';
+  return (e && e.message) || 'Claude could not answer just now. Please try again.';
+}
+
+/**
+ * One request to Claude in the current run mode.
+ *   system : the system prompt (or null)
+ *   user   : the user message text
+ *   extra  : { onText, images (Your Claude account), userContent (Live API content blocks), maxTokens, effort }
+ * Resolves with the answer text.
+ */
+async function askClaude(system, user, extra = {}) {
+  const model = document.getElementById('model').value;
+  if (runMode === 'claude') {
+    if (!claudeSample) throw new Error('Your Claude account mode works only when the page is opened on claude.ai.');
+    // claude.ai has no separate system field, so the system prompt goes at the top of the user turn.
+    const input = system ? `<instructions>\n${system}\n</instructions>\n\n${user}` : user;
+    const opts = { cache: false, modelTier: 'default', model, effort: extra.effort || 'medium' };
+    if (extra.onText) opts.onText = extra.onText;
+    if (extra.images && extra.images.length) opts.images = extra.images;
+    try {
+      const r = await claudeSample(input, opts);
+      return r.text;
+    } catch (e) {
+      const err = new Error(accountErrorText(e));
+      err.code = e && e.code;
+      throw err;
+    }
+  }
+  const key = document.getElementById('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') {
+    throw new Error('API key not set. Paste your Claude API key in Run mode & API settings (or into API_KEY at the top of the script), or switch to Sample output or Your Claude account mode.');
+  }
+  const body = { model, max_tokens: extra.maxTokens || 2048, messages: [{ role: 'user', content: extra.userContent || user }] };
+  if (system) body.system = system;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') { const err = new Error('Claude declined this request.'); err.code = 'refused'; throw err; }
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return text;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- Q6: Prompt Evaluation System ---------- */
+const PRESETS = {
+  general: [
+    { q: 'What is the capital city of France?',                        keyword: 'paris',       expected: 'Paris'       },
+    { q: 'In which year did World War II end?',                        keyword: '1945',        expected: '1945'        },
+    { q: 'What is the chemical formula for water?',                    keyword: 'h2o',         expected: 'H₂O'         },
+    { q: 'Who wrote the play Romeo and Juliet?',                       keyword: 'shakespeare', expected: 'Shakespeare' },
+    { q: 'What programming language was created by Guido van Rossum?', keyword: 'python',      expected: 'Python'      }
+  ],
+  android: [
+    { q: 'Which Android component represents a single screen with a user interface?', keyword: 'activity', expected: 'Activity' },
+    { q: 'Which lifecycle method is called when an Activity is first created?', keyword: 'oncreate', expected: 'onCreate()' },
+    { q: 'Which file declares an Android app\'s components and permissions?', keyword: 'androidmanifest', expected: 'AndroidManifest.xml' },
+    { q: 'Which Jetpack class keeps UI data across configuration changes such as screen rotation?', keyword: 'viewmodel', expected: 'ViewModel' },
+    { q: 'Which programming language does Google recommend for new Android apps?', keyword: 'kotlin', expected: 'Kotlin' }
+  ],
+  java: [
+    { q: 'Which keyword does a Java class use to inherit from another class?', keyword: 'extends', expected: 'extends' },
+    { q: 'Which class is the parent of every class in Java?', keyword: 'object', expected: 'Object' },
+    { q: 'Which part of the JVM automatically frees memory used by unreachable objects?', keyword: 'garbage collector', expected: 'Garbage collector' },
+    { q: 'Which Java collection type does not allow duplicate elements?', keyword: 'set', expected: 'Set' },
+    { q: 'Which Java keyword stops a variable from being reassigned?', keyword: 'final', expected: 'final' }
+  ],
+  mix: [
+    { q: 'Which Android component represents a single screen with a user interface?', keyword: 'activity', expected: 'Activity' },
+    { q: 'Which Android object is used to start another Activity or a Service?', keyword: 'intent', expected: 'Intent' },
+    { q: 'What does ANR stand for in Android?', keyword: 'application not responding', expected: 'Application Not Responding' },
+    { q: 'Which Jetpack class keeps UI data across configuration changes such as screen rotation?', keyword: 'viewmodel', expected: 'ViewModel' },
+    { q: 'What does JVM stand for?', keyword: 'java virtual machine', expected: 'Java Virtual Machine' },
+    { q: 'Which keyword does a Java class use to inherit from another class?', keyword: 'extends', expected: 'extends' },
+    { q: 'Which Java collection stores key-value pairs with fast lookup by key?', keyword: 'hashmap', expected: 'HashMap' },
+    { q: 'Which Kotlin keyword marks a function that can pause without blocking a thread?', keyword: 'suspend', expected: 'suspend' }
+  ]
+};
+
+/* Pre-written answers used in Sample output mode (keyed by question text). */
+const SAMPLE_ANSWERS = {
+  'what is the capital city of france?': 'The capital city of France is Paris.',
+  'in which year did world war ii end?': 'World War II ended in 1945, with Germany surrendering in May and Japan in September.',
+  'what is the chemical formula for water?': 'The chemical formula for water is H2O: two hydrogen atoms bonded to one oxygen atom.',
+  'who wrote the play romeo and juliet?': 'Romeo and Juliet was written by William Shakespeare in the 1590s.',
+  'what programming language was created by guido van rossum?': 'Guido van Rossum created the Python programming language, first released in 1991.',
+  'which android component represents a single screen with a user interface?': 'An Activity represents a single screen with a user interface; each screen an app shows is usually backed by an Activity.',
+  'which lifecycle method is called when an activity is first created?': 'onCreate() is called when the Activity is first created; it is where you set the layout and initialise views.',
+  'which file declares an android app\'s components and permissions?': 'Every app declares its activities, services, receivers, providers and permissions in AndroidManifest.xml.',
+  'which jetpack class keeps ui data across configuration changes such as screen rotation?': 'ViewModel keeps UI-related data alive across configuration changes such as screen rotation.',
+  'which programming language does google recommend for new android apps?': 'Google recommends Kotlin for new Android apps; Android development has been Kotlin-first since 2019.',
+  'which keyword does a java class use to inherit from another class?': 'A Java class uses the extends keyword to inherit from another class, for example class Dog extends Animal.',
+  'which class is the parent of every class in java?': 'java.lang.Object is the parent of every class in Java; all classes inherit from it directly or indirectly.',
+  'which part of the jvm automatically frees memory used by unreachable objects?': 'Garbage collection (GC) automatically reclaims the heap memory used by objects that are no longer reachable.',
+  'which java collection type does not allow duplicate elements?': 'A Set, such as HashSet or TreeSet, does not allow duplicate elements.',
+  'which java keyword stops a variable from being reassigned?': 'The final keyword stops a variable from being reassigned after it has been given a value.',
+  'which android object is used to start another activity or a service?': 'An Intent is used to start another Activity or a Service, for example startActivity(intent).',
+  'what does anr stand for in android?': 'ANR stands for App Not Responding: Android shows it when the main thread is blocked for about five seconds.',
+  'what does jvm stand for?': 'JVM stands for Java Virtual Machine, the runtime that executes Java bytecode.',
+  'which java collection stores key-value pairs with fast lookup by key?': 'HashMap stores key-value pairs and looks up values by key in constant time on average.',
+  'which kotlin keyword marks a function that can pause without blocking a thread?': 'The suspend keyword marks a Kotlin function that can pause and resume inside a coroutine without blocking a thread.',
+  'which android tool shows system and app log messages while debugging?': 'Logcat, in Android Studio or through adb logcat, shows the system and app log messages while you debug.'
+};
+const sampleAnswer = q => SAMPLE_ANSWERS[q.trim().toLowerCase()] || null;
+
+let dataset = PRESETS.general.map(r => ({ ...r }));
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderDataset() {
+  const tbody = document.getElementById('dataset-body');
+  tbody.innerHTML = '';
+  document.getElementById('ds-count').textContent = dataset.length + (dataset.length === 1 ? ' question' : ' questions');
+  if (dataset.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state">No questions yet — add one below.</div></td></tr>';
+    return;
+  }
+  dataset.forEach((row, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td>${escHtml(row.q)}</td>
+      <td><code>${escHtml(row.expected)}</code></td>
+      <td><button class="del-btn" onclick="deleteQuestion(${i})">✕ Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function loadPreset(id) {
+  if (!PRESETS[id]) return;
+  dataset = PRESETS[id].map(r => ({ ...r }));
+  document.getElementById('preset').value = id;
+  renderDataset();
+  clearResults();
+}
+
+function deleteQuestion(i) {
+  dataset.splice(i, 1);
+  renderDataset();
+}
+
+function setAddMsg(text, ok) {
+  const m = document.getElementById('add-msg');
+  m.textContent = text; m.className = 'form-msg' + (ok ? ' ok' : '');
+}
+
+function addQuestion() {
+  const qEl  = document.getElementById('new-q');
+  const kwEl = document.getElementById('new-kw');
+  const lbEl = document.getElementById('new-label');
+  const q       = qEl.value.trim();
+  const keyword = kwEl.value.trim().toLowerCase();
+  const expected = lbEl.value.trim();
+  if (!q || !keyword || !expected) {
+    setAddMsg('Please fill in all three fields: Question, Expected Keyword, and Display Label.');
+    return;
+  }
+  dataset.push({ q, keyword, expected });
+  renderDataset();
+  qEl.value = ''; kwEl.value = ''; lbEl.value = '';
+  setAddMsg('Added as question ' + dataset.length + '.', true);
+  qEl.focus();
+}
+
+const SYSTEM_PROMPT = 'Answer the following factual question concisely and accurately. One to two sentences maximum.';
+
+function clearResults() {
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('res-tags').innerHTML = '';
+  document.getElementById('summary').hidden = true;
+  document.getElementById('sample-note').style.display = 'none';
+}
+
+async function runEval() {
+  if (dataset.length === 0) { document.getElementById('prog').textContent = 'Add at least one question before running the evaluation.'; return; }
+  if (runMode === 'claude' && !claudeSample) setMode('sample');
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('sp').style.display = 'inline-block';
+  clearResults();
+  const tags = document.getElementById('res-tags');
+  tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span>`;
+
+  let passed = 0, scored = 0, unscored = 0;
+  const t0 = performance.now();
+
+  for (let i = 0; i < dataset.length; i++) {
+    document.getElementById('prog').textContent = `Evaluating question ${i + 1} of ${dataset.length}…`;
+    const row = dataset[i];
+    let answer, ok, status;
+    if (runMode === 'sample') {
+      await sleep(250);
+      answer = sampleAnswer(row.q);
+      if (answer === null) {
+        status = 'nosample';
+        answer = 'No pre-written answer for this question in Sample output mode, so it is not scored. Switch to Your Claude account (on claude.ai) or Live Claude API to evaluate it.';
+      }
+    } else {
+      try {
+        answer = await askClaude(SYSTEM_PROMPT, row.q, { maxTokens: 512, effort: 'low' });
+      } catch (e) {
+        answer = 'Error: ' + e.message;
+        status = 'error';
+      }
+    }
+    if (status === 'nosample') { unscored++; }
+    else {
+      ok = status !== 'error' && answer.toLowerCase().includes(row.keyword);
+      scored++; if (ok) passed++;
+      status = ok ? 'pass' : 'fail';
+    }
+
+    const short = answer.length > 240 ? answer.slice(0, 240) + '…' : answer;
+    const icon = status === 'pass' ? '✅' : status === 'nosample' ? '⚪' : '❌';
+    const div = document.createElement('div');
+    div.className = 'result-row ' + status;
+    div.innerHTML = `<div class="rq">${icon} Q${i + 1}: ${escHtml(row.q)}</div><div class="rkw">Expected keyword: <code>${escHtml(row.expected)}</code>${status === 'nosample' ? ' · <b>NO SAMPLE</b>' : ''}</div><div class="rans">${escHtml(short)}</div>`;
+    document.getElementById('results').appendChild(div);
+  }
+
+  document.getElementById('prog').textContent = '';
+  document.getElementById('run-btn').disabled = false;
+  document.getElementById('sp').style.display = 'none';
+
+  if (scored > 0) {
+    document.getElementById('summary').hidden = false;
+    const pct = Math.round(passed / scored * 100);
+    document.getElementById('acc-pct').textContent = pct + '%';
+    document.getElementById('acc-detail').textContent = `${passed} of ${scored} questions answered correctly` + (unscored ? ` (${unscored} not scored)` : '');
+  }
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span><span class="rm-tag">${scored} scored · ${passed} passed</span>` + (runMode === 'sample' ? '' : `<span class="rm-tag">${secs}s</span>`);
+  if (runMode === 'sample') {
+    const note = document.getElementById('sample-note');
+    note.innerHTML = '<b>Sample output:</b> the answers are pre-written examples, shown so the app can be reviewed without an API key; the pass/fail scoring and accuracy are worked out live from them. Switch to Your Claude account (on claude.ai) or Live Claude API to evaluate real answers.';
+    note.style.display = 'block';
+  }
+}
+
+document.getElementById('new-label').addEventListener('keydown', e => { if (e.key === 'Enter') addQuestion(); });
+document.getElementById('new-q').placeholder = 'e.g. Which Android tool shows system and app log messages while debugging?';
+document.getElementById('new-kw').placeholder = 'e.g. logcat';
+document.getElementById('new-label').placeholder = 'e.g. Logcat';
+document.getElementById('model').value = 'claude-sonnet-5-5';
+
+renderDataset();
+detectClaude();
+
+</script>
+</body>
+</html>

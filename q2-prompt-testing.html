@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q2: Prompt Testing Playground</title>
+  <meta name="claude:search" content="A prompt testing playground: type one topic and see three prompt versions (simple, detailed, chain-of-thought) sent to Claude side by side, with each prompt and its answer in its own column. Answers come from the viewer's own Claude account on claude.ai, from an API key, or from a sample mode with Android and Java example topics. Clean white cards with blue, green and orange column headers.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap">
+  <style>
+    :root {
+      --accent: #16A34A;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --r: 10px; --sh: 0 2px 10px rgba(0,0,0,.07);
+      --f: 'Inter', system-ui, sans-serif; --fm: 'Space Mono', monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450; --sh: 0 2px 10px rgba(0,0,0,.3); color-scheme: dark; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); margin: 0; min-height: 100vh; }
+    .page { max-width: 1200px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 22px; }
+    .mod-header { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r); box-shadow: var(--sh); }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 6px; }
+    .mod-title { font-size: 20px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 13px; color: var(--fg-m); margin: 3px 0 0; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 22px; box-shadow: var(--sh); }
+    .card-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); margin-bottom: 16px; }
+    .input-row { display: flex; gap: 12px; align-items: flex-end; }
+    .fg { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    label { font-size: 12px; font-weight: 500; color: var(--fg-m); }
+    input[type=text] { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; transition: border-color .15s; }
+    input[type=text]:focus { border-color: var(--accent); }
+    .btn { padding: 9px 20px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; font-family: var(--f); display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s; white-space: nowrap; }
+    .btn:hover { opacity: .88; } .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-p { background: var(--accent); color: #fff; }
+    .sp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .row { display: flex; align-items: center; gap: 10px; }
+    .versions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 900px) { .versions { grid-template-columns: 1fr; } }
+    .vc { border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--surface); }
+    .vh { padding: 11px 15px; font-weight: 700; font-size: 13px; color: #fff; }
+    .vb { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .vprompt { font-family: var(--fm); font-size: 11px; color: var(--fg-m); background: var(--bg); border-radius: 6px; padding: 9px 11px; white-space: pre-wrap; word-wrap: break-word; max-height: 180px; overflow-y: auto; line-height: 1.45; }
+    .vresp { font-size: 13px; line-height: 1.6; min-height: 80px; white-space: pre-wrap; word-wrap: break-word; color: var(--fg); }
+    .vresp.empty { color: var(--fg-m); font-style: italic; }
+    .lrow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-m); padding: 4px 0; }
+    [hidden] { display: none !important; }
+    .vtags { min-height: 0; }
+    .vstats { font-size: 11px; color: var(--fg-m); margin-top: 8px; }
+    /* ── Run mode (Your Claude account / Sample output / Live API) ── */
+    .mode-pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: #FEF3C7; color: #92400E; }
+    .mode-pill.claude, .mode-pill.live { background: #DCFCE7; color: #166534; }
+    .rm-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .rm-modes { display: flex; flex-direction: column; gap: 8px; flex: 1.4; min-width: 260px; }
+    .rm-fields { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 220px; }
+    .rm-fields .fg { display: flex; flex-direction: column; gap: 6px; }
+    label.rm-opt { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--fg); line-height: 1.45; cursor: pointer; font-weight: 400; }
+    label.rm-opt input { margin-top: 3px; accent-color: var(--accent); }
+    label.rm-opt.off { opacity: .55; cursor: not-allowed; }
+    .rm-hint { display: block; font-size: 12px; color: var(--fg-m); }
+    .rm-fields input, .rm-fields select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .rm-fields input:focus, .rm-fields select:focus { border-color: var(--accent); }
+    .rm-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; background: rgba(100,116,139,.12); color: var(--fg-m); }
+    .rm-tag.sample { background: #FEF3C7; color: #92400E; }
+    .rm-tag.claude, .rm-tag.live { background: #DCFCE7; color: #166534; }
+    .rm-note { font-size: 12px; line-height: 1.5; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 7px; padding: 8px 12px; }
+    @media (prefers-color-scheme: dark) {
+      .mode-pill.sample, .rm-tag.sample { background: rgba(245,158,11,.18); color: #FCD34D; }
+      .mode-pill.claude, .mode-pill.live, .rm-tag.claude, .rm-tag.live { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .rm-note { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); color: #FCD34D; }
+    }
+
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Prompt Testing Playground runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/PCmAbTEcwiobv1YHDoMQaP" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/PCmAbTEcwiobv1YHDoMQaP';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+<div class="page">
+
+  <div class="mod-header">
+    <span class="mod-num">Q2</span>
+    <div>
+      <h1 class="mod-title">Prompt Testing Playground</h1>
+      <p class="mod-sub">Prompt Debugging &amp; Versioning &nbsp;·&nbsp; Compare Simple vs Detailed vs Chain-of-Thought side by side</p>
+    </div>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+
+  <div class="card">
+    <div class="card-ttl">Enter a Topic to Test All 3 Prompt Versions</div>
+    <div class="input-row">
+      <div class="fg">
+        <label>Topic / Query</label>
+        <input type="text" id="topic" placeholder="e.g. Quantum Computing, Climate Change, Machine Learning, Black Holes" maxlength="500">
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="cmp-btn" onclick="compare()">Compare All 3 Versions</button>
+        <div class="sp" id="sp" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="versions">
+    <div class="vc">
+      <div class="vh" style="background:#1E40AF">Version 1 — Simple Prompt</div>
+      <div class="vb">
+        <div><label>Prompt Used</label><div class="vprompt" id="p1-prompt">(run comparison to see the prompt)</div></div>
+        <div>
+          <label>Claude's Response</label>
+          <div class="vtags" id="t1"></div>
+          <div class="lrow" id="l1" hidden><div class="sp" style="border-top-color:#1E40AF"></div><span>Fetching response…</span></div>
+          <div class="vresp empty" id="r1">(waiting…)</div>
+          <div class="vstats" id="s1"></div>
+        </div>
+      </div>
+    </div>
+    <div class="vc">
+      <div class="vh" style="background:#16A34A">Version 2 — Detailed Prompt</div>
+      <div class="vb">
+        <div><label>Prompt Used</label><div class="vprompt" id="p2-prompt">(run comparison to see the prompt)</div></div>
+        <div>
+          <label>Claude's Response</label>
+          <div class="vtags" id="t2"></div>
+          <div class="lrow" id="l2" hidden><div class="sp" style="border-top-color:#16A34A"></div><span>Fetching response…</span></div>
+          <div class="vresp empty" id="r2">(waiting…)</div>
+          <div class="vstats" id="s2"></div>
+        </div>
+      </div>
+    </div>
+    <div class="vc">
+      <div class="vh" style="background:#C2410C">Version 3 — Chain-of-Thought</div>
+      <div class="vb">
+        <div><label>Prompt Used</label><div class="vprompt" id="p3-prompt">(run comparison to see the prompt)</div></div>
+        <div>
+          <label>Claude's Response</label>
+          <div class="vtags" id="t3"></div>
+          <div class="lrow" id="l3" hidden><div class="sp" style="border-top-color:#C2410C"></div><span>Fetching response…</span></div>
+          <div class="vresp empty" id="r3">(waiting…)</div>
+          <div class="vstats" id="s3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="rm-note" id="sample-note" style="display:none"></div>
+
+  <div class="card" id="settings">
+    <div class="card-ttl">Run mode &amp; API settings</div>
+    <div class="rm-row">
+      <div class="rm-modes">
+        <label class="rm-opt off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b>: real answers with no API key. Works when this page is opened as a Claude artifact on claude.ai. <span class="rm-hint" id="claude-mode-hint">Checking whether this page is running on claude.ai…</span></span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b>: no API key needed. Shows pre-written example results so the app can be reviewed offline.</span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b>: calls the Claude API directly with your own API key.</span></label>
+      </div>
+      <div class="rm-fields">
+        <div class="fg">
+          <label for="apikey">Claude API key (Live mode only; never saved)</label>
+          <input type="password" id="apikey" placeholder="sk-ant-… (or set API_KEY in the script)" autocomplete="off">
+        </div>
+        <div class="fg">
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PASTE YOUR CLAUDE API KEY BELOW (only needed for Live Claude API mode)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- Run mode: Your Claude account / Sample output / Live Claude API ---------- */
+let runMode = 'sample';
+let claudeSample = null;
+const MODE_LABEL = { sample: '● Sample output mode', claude: '● Your Claude account', live: '● Live Claude API' };
+const MODE_TAG = { sample: 'SAMPLE OUTPUT', claude: 'YOUR CLAUDE ACCOUNT', live: 'LIVE CLAUDE API' };
+
+function setMode(m) {
+  runMode = m;
+  const p = document.getElementById('mode-pill');
+  if (p) { p.className = 'mode-pill ' + m; p.textContent = MODE_LABEL[m]; }
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === m; });
+  if (typeof onModeChange === 'function') onModeChange(m);
+}
+
+/* "Your Claude account" works only inside a Claude artifact on claude.ai. */
+async function detectClaude() {
+  const hint = document.getElementById('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = hint.dataset.na || 'Not available here: open the page on claude.ai to use it.'; return; }
+  document.querySelector('input[name=mode][value=claude]').disabled = false;
+  document.getElementById('claude-mode-lbl').classList.remove('off');
+  hint.textContent = hint.dataset.ok || 'Available: this page is running on claude.ai.';
+  if (runMode === 'sample') setMode('claude');
+}
+
+function accountErrorText(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.';
+  if (code === 'rate_limited') return 'Claude is busy for your account right now. Please wait a minute and try again.';
+  if (code === 'refused') return 'Claude declined this request.';
+  if (code === 'session_expired') return 'Your claude.ai session has expired. Sign in again and reload the page.';
+  if (code === 'sampling_disabled') return 'Claude is not available for this account here.';
+  if (code === 'images_unavailable') return 'Images cannot be sent to Claude from this view.';
+  if (code === 'image_rejected') return 'Claude could not read that image. Try a JPG or PNG under 20 MB.';
+  if (code === 'prompt_too_large') return 'The input is too long for one request. Try a shorter document.';
+  return (e && e.message) || 'Claude could not answer just now. Please try again.';
+}
+
+/**
+ * One request to Claude in the current run mode.
+ *   system : the system prompt (or null)
+ *   user   : the user message text
+ *   extra  : { onText, images (Your Claude account), userContent (Live API content blocks), maxTokens, effort }
+ * Resolves with the answer text.
+ */
+async function askClaude(system, user, extra = {}) {
+  const model = document.getElementById('model').value;
+  if (runMode === 'claude') {
+    if (!claudeSample) throw new Error('Your Claude account mode works only when the page is opened on claude.ai.');
+    // claude.ai has no separate system field, so the system prompt goes at the top of the user turn.
+    const input = system ? `<instructions>\n${system}\n</instructions>\n\n${user}` : user;
+    const opts = { cache: false, modelTier: 'default', model, effort: extra.effort || 'medium' };
+    if (extra.onText) opts.onText = extra.onText;
+    if (extra.images && extra.images.length) opts.images = extra.images;
+    try {
+      const r = await claudeSample(input, opts);
+      return r.text;
+    } catch (e) {
+      const err = new Error(accountErrorText(e));
+      err.code = e && e.code;
+      throw err;
+    }
+  }
+  const key = document.getElementById('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') {
+    throw new Error('API key not set. Paste your Claude API key in Run mode & API settings (or into API_KEY at the top of the script), or switch to Sample output or Your Claude account mode.');
+  }
+  const body = { model, max_tokens: extra.maxTokens || 2048, messages: [{ role: 'user', content: extra.userContent || user }] };
+  if (system) body.system = system;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') { const err = new Error('Claude declined this request.'); err.code = 'refused'; throw err; }
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return text;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- the three prompt versions (unchanged) ---------- */
+function buildPrompts(topic) {
+  return [
+    `Tell me about: ${topic}`,
+    `You are an expert educator. Provide a comprehensive explanation of "${topic}". Structure your answer with:\n1. A simple, clear definition\n2. Key concepts and principles\n3. A real-world example\n4. Why it matters`,
+    `Let's reason step by step about "${topic}".\nStep 1: What is the core idea?\nStep 2: What are the most important details?\nStep 3: How does this connect to related concepts?\nStep 4: What is the practical takeaway for someone learning this?\nWork through each step carefully before giving your final answer.`
+  ];
+}
+
+/* ---------- Sample output mode: pre-written answers for 4 example topics ---------- */
+const SAMPLES = [
+  { id: 'android-lifecycle', topic: 'Android Activity Lifecycle', match: /activity.*life ?cycle|life ?cycle.*activity/,
+    answers: [
+`The Android Activity lifecycle is the set of states an Activity (one screen of an app) moves through from the moment it is created until it is destroyed. Android calls lifecycle methods on your Activity as the user opens, leaves and returns to it: onCreate(), onStart(), onResume(), onPause(), onStop() and onDestroy(), plus onRestart() when a stopped activity comes back.
+
+You set up the UI in onCreate(), start things the user can see in onStart()/onResume(), and release or save things in onPause()/onStop(). Rotating the phone destroys and recreates the Activity, which is why state is often kept in a ViewModel.`,
+`1. Definition
+The Activity lifecycle is the sequence of callback methods Android calls on an Activity as it is created, shown, hidden and destroyed. It lets an app react correctly when the user switches apps, rotates the screen or gets a phone call.
+
+2. Key concepts and principles
+- onCreate(): build the UI (setContentView or setContent for Compose), bind ViewModels.
+- onStart() / onResume(): the screen becomes visible, then interactive.
+- onPause() / onStop(): the user is leaving; pause animations, stop sensors, save drafts.
+- onDestroy(): final clean-up; also called on configuration changes like rotation.
+- Principle: acquire resources in the "up" callbacks and release them in the matching "down" callbacks.
+
+3. Real-world example
+A video player starts playback in onStart() and pauses it in onStop(). When a call comes in, the player stops; when the user returns, onRestart() → onStart() resumes the video exactly where it left off.
+
+4. Why it matters
+Ignoring the lifecycle causes memory leaks, battery drain, crashes after rotation and lost user input. Lifecycle-aware components (ViewModel, LiveData, lifecycleScope) exist so your code reacts to these states automatically.`,
+`Step 1: What is the core idea?
+Android, not your code, decides when a screen is visible. It tells the Activity about every change through lifecycle callbacks, so the Activity must react instead of assuming it is always running.
+
+Step 2: What are the most important details?
+The main path is onCreate → onStart → onResume (running) and then onPause → onStop → onDestroy. A partly covered screen only gets onPause; a fully hidden one gets onStop. Rotation destroys and recreates the Activity, so fields in the Activity are lost.
+
+Step 3: How does this connect to related concepts?
+- ViewModel survives rotation, so UI state lives there.
+- onSaveInstanceState / SavedStateHandle survive process death.
+- Fragments have a similar lifecycle nested inside the Activity's.
+- lifecycleScope and repeatOnLifecycle tie coroutines to these states.
+
+Step 4: What is the practical takeaway?
+Pair every resource with a lifecycle state: start in onStart, stop in onStop; keep state in a ViewModel; never hold an Activity reference in a long-lived object.
+
+Final answer: the Activity lifecycle is Android's contract for telling each screen when it is created, visible, in focus, hidden and destroyed. Code that follows it is leak-free and survives rotation and app switching.`] },
+  { id: 'compose-recomposition', topic: 'Jetpack Compose Recomposition', match: /recompos/,
+    answers: [
+`Recomposition in Jetpack Compose is when Compose runs a composable function again because the state it reads has changed, so the UI shows the new data. Compose is smart about it: it only re-runs the composables that read the changed state and skips the rest.
+
+For example, if a Text reads a counter stored in mutableStateOf, clicking a button that increments the counter makes just that Text recompose. To keep it efficient, use stable data, remember expensive work and avoid side effects inside composables.`,
+`1. Definition
+Recomposition is the process in which Jetpack Compose calls composable functions again when the State they read changes, and updates only the parts of the UI tree that changed.
+
+2. Key concepts and principles
+- State: values held in mutableStateOf / StateFlow.collectAsState() are tracked; reading them subscribes the composable.
+- Smart skipping: a composable whose inputs are equal and stable is skipped.
+- remember { }: keeps a value across recompositions; rememberSaveable also survives rotation.
+- Side effects: work such as network calls goes in LaunchedEffect, never directly in the composable body.
+- Recomposition can run often and in any order, so composables must be fast and side-effect free.
+
+3. Real-world example
+In a shopping cart screen, tapping "+" changes quantity in a ViewModel's StateFlow. Only the CartItemRow for that product and the total Text recompose; the header and product images are skipped.
+
+4. Why it matters
+Understanding recomposition is the key to smooth Compose UIs. Unstable parameters or heavy work in a composable cause extra recompositions, dropped frames and battery use; the Layout Inspector's recomposition counts help find them.`,
+`Step 1: What is the core idea?
+In Compose the UI is a function of state. When state changes, Compose re-runs ("recomposes") the functions that read it, instead of you updating views by hand.
+
+Step 2: What are the most important details?
+Compose records which composables read which State objects. A change schedules only those scopes. Composables with stable, unchanged parameters are skipped. remember keeps values between runs, and recomposition may be cancelled or run in a different order.
+
+Step 3: How does this connect to related concepts?
+- State hoisting moves state up so children stay stateless and skippable.
+- @Stable/@Immutable and immutable data classes help skipping.
+- derivedStateOf reduces recompositions for values computed from state.
+- Side-effect APIs (LaunchedEffect, DisposableEffect) keep work out of recomposition.
+
+Step 4: What is the practical takeaway?
+Read state as low in the tree as possible, pass stable data, and keep composable bodies free of side effects. Measure with Layout Inspector before optimising.
+
+Final answer: recomposition is Compose re-running only the composables whose state changed. Designing with stable data and hoisted state keeps it cheap, so the UI stays correct and fast.`] },
+  { id: 'java-streams', topic: 'Java Streams API', match: /stream/,
+    answers: [
+`The Java Streams API (java.util.stream, added in Java 8) lets you process collections in a functional, declarative way. Instead of writing loops, you build a pipeline like list.stream().filter(...).map(...).collect(...).
+
+Streams are lazy: nothing runs until a terminal operation such as collect(), forEach() or count() is called. They don't change the original collection and can be run in parallel with parallelStream(). They make data-processing code shorter and easier to read.`,
+`1. Definition
+The Streams API is a Java 8+ library for processing sequences of elements with a pipeline of operations, written declaratively ("what to do") instead of with explicit loops ("how to do it").
+
+2. Key concepts and principles
+- Source: a collection, array, file lines or Stream.of(...).
+- Intermediate operations (lazy): filter, map, flatMap, sorted, distinct, limit.
+- Terminal operations (trigger execution): collect, forEach, reduce, count, findFirst.
+- Collectors: toList(), groupingBy(), joining(), counting().
+- Streams are single-use and do not modify their source; parallel streams split work across cores.
+
+3. Real-world example
+List<String> topCustomers = orders.stream()
+    .filter(o -> o.total() > 1000)
+    .map(Order::customerName)
+    .distinct()
+    .sorted()
+    .toList();
+This finds the unique, sorted names of customers with orders over 1000 in one readable pipeline.
+
+4. Why it matters
+Streams make data transformations concise, less error-prone and easy to parallelise. They are used everywhere in modern Java code and are a common topic in Java interviews.`,
+`Step 1: What is the core idea?
+A stream is a pipeline that data flows through: a source, zero or more transformations, and one terminal operation that produces a result.
+
+Step 2: What are the most important details?
+Intermediate operations are lazy and only run when the terminal operation pulls data. Operations are fused, so filter and map run per element in a single pass. A stream can be consumed only once. Short-circuiting operations like findFirst or limit can stop early.
+
+Step 3: How does this connect to related concepts?
+- Lambdas and method references (Order::total) supply the behaviour.
+- Functional interfaces (Predicate, Function, Supplier) are the parameter types.
+- Optional is returned by findFirst, max and min.
+- Collectors.groupingBy is the stream version of SQL GROUP BY.
+
+Step 4: What is the practical takeaway?
+Use streams for clear transformations of collections; keep lambdas pure (no shared mutable state); prefer a plain loop when the logic has many side effects; use parallel streams only for large, CPU-bound work.
+
+Final answer: the Streams API is Java's declarative, lazy pipeline for collection processing, built on lambdas. Used well, it gives shorter and safer code than manual loops.`] },
+  { id: 'java-gc', topic: 'Java Garbage Collection', match: /garbage|\bgc\b/,
+    answers: [
+`Java garbage collection is the automatic process by which the JVM finds objects that your program can no longer reach and frees their memory. You never call free() or delete as in C/C++.
+
+The heap is split into generations: new objects go to the young generation, and objects that survive several collections move to the old generation. Modern collectors such as G1 (the default) and ZGC do most of their work while the application keeps running, keeping pauses short.`,
+`1. Definition
+Garbage collection (GC) is the JVM's automatic memory management: it reclaims heap memory used by objects that are no longer reachable from any live reference.
+
+2. Key concepts and principles
+- Reachability: objects reachable from GC roots (thread stacks, static fields) are alive; everything else is garbage.
+- Generational hypothesis: most objects die young, so the young generation is collected often and cheaply.
+- Mark, sweep and compact: find live objects, free the rest, defragment memory.
+- Collectors: Serial, Parallel, G1 (default since Java 9), ZGC and Shenandoah for very low pauses.
+- Stop-the-world pauses: moments when application threads wait for the collector.
+
+3. Real-world example
+A Spring Boot API creates thousands of short-lived request objects per second. They die in the young generation and are cleaned up in a few milliseconds, while long-lived caches move to the old generation.
+
+4. Why it matters
+GC prevents most memory bugs, but poor allocation patterns still cause long pauses, high CPU or OutOfMemoryError. Knowing how GC works helps you pick a collector, size the heap (-Xmx) and read GC logs when tuning performance.`,
+`Step 1: What is the core idea?
+Memory for objects is managed by the JVM: when nothing can reach an object any more, the garbage collector reclaims its space automatically.
+
+Step 2: What are the most important details?
+Liveness is decided by tracing from GC roots, not by reference counting, so cycles are collected too. The heap is generational (young and old). Collection involves marking live objects, then sweeping or copying and compacting. Some phases pause the application.
+
+Step 3: How does this connect to related concepts?
+- Memory leaks still happen in Java when objects stay reachable (static maps, listeners that are never removed).
+- finalize() is deprecated; use try-with-resources and Cleaner instead.
+- Weak and soft references let caches cooperate with the GC.
+- JVM flags (-Xmx, -XX:+UseZGC) and GC logs are how you tune it.
+
+Step 4: What is the practical takeaway?
+Write code that lets objects become unreachable: close resources, avoid unbounded static collections, and only tune the GC after measuring with logs or a profiler.
+
+Final answer: Java GC automatically frees unreachable objects using generational, tracing collectors such as G1 and ZGC. It removes manual memory management but not the need to avoid leaks.`] }
+];
+
+function findSample(topic) { const t = topic.toLowerCase(); return SAMPLES.find(s => s.match.test(t)); }
+function genericSample(topic, n) {
+  return `This is a placeholder (version ${n}). Sample output mode has pre-written answers only for these 4 example topics:\n${SAMPLES.map(s => '- ' + s.topic).join('\n')}\n\nTo get a real answer for "${topic}", switch to Your Claude account (on claude.ai) or to Live Claude API with an API key, in Run mode & API settings below.`;
+}
+async function streamInto(n, prompt, text) {
+  const step = Math.max(8, Math.ceil(text.length / 60));
+  for (let i = step; i < text.length; i += step) { setVersion(n, false, prompt, text.slice(0, i)); await sleep(16); }
+  setVersion(n, false, prompt, text);
+}
+
+/* ---------- page logic ---------- */
+function setVersion(n, loading, promptText, respText) {
+  document.getElementById('p' + n + '-prompt').textContent = promptText || '(run comparison to see the prompt)';
+  const rEl = document.getElementById('r' + n);
+  rEl.textContent = respText || '(waiting…)';
+  rEl.classList.toggle('empty', !respText);
+  document.getElementById('l' + n).hidden = !loading;
+}
+function setTags(n, html, stats) {
+  document.getElementById('t' + n).innerHTML = html;
+  document.getElementById('s' + n).textContent = stats || '';
+}
+const words = s => (s.trim().match(/\S+/g) || []).length;
+const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+async function runOne(n, prompt, topic, sample) {
+  const t0 = performance.now();
+  try {
+    if (runMode === 'sample') {
+      await sleep(400 + n * 250);
+      const text = sample ? sample.answers[n - 1] : genericSample(topic, n);
+      setTags(n, `<span class="rm-tag sample">SAMPLE OUTPUT</span>`);
+      await streamInto(n, prompt, text);
+      setTags(n, `<span class="rm-tag sample">SAMPLE OUTPUT</span>`, sample ? `${words(text)} words · ${prompt.length} prompt characters` : '');
+    } else {
+      setTags(n, `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span>`);
+      const text = await askClaude(null, prompt, { onText: ({ text }) => setVersion(n, false, prompt, text) });
+      setVersion(n, false, prompt, text);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      setTags(n, `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span>`, `${words(text)} words · ${prompt.length} prompt characters · ${secs}s`);
+    }
+  } catch (e) {
+    setVersion(n, false, prompt, '⚠ ' + e.message);
+  }
+}
+
+async function compare() {
+  const topic = document.getElementById('topic').value.trim();
+  if (!topic) { document.getElementById('topic').focus(); document.getElementById('topic').placeholder = 'Please enter a topic first'; return; }
+  if (runMode === 'claude' && !claudeSample) { setMode('sample'); }
+  document.getElementById('cmp-btn').disabled = true;
+  document.getElementById('sp').style.display = 'inline-block';
+  const prompts = buildPrompts(topic);
+  const sample = runMode === 'sample' ? findSample(topic) : null;
+  const note = document.getElementById('sample-note');
+  note.style.display = 'none';
+  prompts.forEach((p, i) => { setVersion(i + 1, true, p, ''); setTags(i + 1, ''); });
+
+  await Promise.all(prompts.map((p, i) => runOne(i + 1, p, topic, sample)));
+
+  if (runMode === 'sample') {
+    note.innerHTML = sample
+      ? `<b>Sample output:</b> pre-written example answers for the topic "${escHtml(sample.topic)}", shown so the three prompt versions can be compared without an API key. Switch to Your Claude account (on claude.ai) or Live Claude API for real answers.`
+      : `<b>Sample output mode:</b> no request was sent. Try one of the 4 sample topics, or switch to Your Claude account (on claude.ai) or Live Claude API.`;
+    note.style.display = 'block';
+  }
+  document.getElementById('cmp-btn').disabled = false;
+  document.getElementById('sp').style.display = 'none';
+}
+
+document.getElementById('topic').addEventListener('keydown', e => { if (e.key === 'Enter') compare(); });
+document.getElementById('topic').placeholder = 'e.g. Android Activity Lifecycle, Jetpack Compose Recomposition, Java Streams API, Java Garbage Collection';
+detectClaude();
+
+</script>
+</body>
+</html>

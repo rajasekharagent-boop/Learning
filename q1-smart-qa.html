@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q1: Smart Q&A Assistant · Role Prompting, Few-Shot & Prompt Styles</title>
+  <meta name="claude:search" content="A prompt engineering demo app: a Q&A assistant where you pick a role (tutor, Android mentor, Java expert or your own custom role), one of eight prompt styles and optional few-shot examples, then ask a question. It answers through the viewer's own Claude account when opened on claude.ai, and has a sample-output mode with Android and Java example answers. Clean blue and white dashboard layout.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap">
+  <style>
+    :root {
+      --accent: #2563EB; --accent-soft: #DBEAFE;
+      --ok: #059669; --ok-soft: #D1FAE5;
+      --warn: #B45309; --warn-soft: #FEF3C7;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --code-bg: #0F172A; --code-fg: #E2E8F0;
+      --r: 10px; --sh: 0 2px 10px rgba(0,0,0,.07);
+      --f: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      --fm: 'Space Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450;
+        --accent-soft: #1E2A4A; --ok-soft: #0F2E25; --warn-soft: #3A2A0E; --warn: #F59E0B; --ok: #34D399;
+        --sh: 0 2px 10px rgba(0,0,0,.3); color-scheme: dark;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); margin: 0; min-height: 100vh; }
+    .page { max-width: 1180px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 20px; }
+    h2 { font-size: 17px; margin: 0; }
+    h3 { font-size: 14px; margin: 0 0 6px; }
+    p { margin: 0; }
+    a { color: var(--accent); }
+
+    /* header */
+    .mod-header { display: flex; align-items: center; gap: 14px; padding: 18px 22px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r); box-shadow: var(--sh); flex-wrap: wrap; }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 6px; letter-spacing: .5px; }
+    .mod-title { font-size: 20px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 13px; color: var(--fg-m); margin: 3px 0 0; }
+    .grow { flex: 1; }
+    .mode-pill { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: var(--warn-soft); color: var(--warn); }
+    .mode-pill.live, .mode-pill.claude { background: var(--ok-soft); color: var(--ok); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    /* layout */
+    .two-col { display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 20px; box-shadow: var(--sh); display: flex; flex-direction: column; gap: 14px; }
+    .card-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+    .sec { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; border-bottom: 1px dashed var(--border); }
+    .sec:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .fg { display: flex; flex-direction: column; gap: 6px; }
+    label, .lbl { font-size: 12px; font-weight: 500; color: var(--fg-m); }
+    input[type=text], input[type=password], select, textarea { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; transition: border-color .15s; }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+    select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%23888' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+    .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--fg); }
+    .chk input { width: auto; cursor: pointer; accent-color: var(--accent); }
+    .hint { font-size: 12px; color: var(--fg-m); line-height: 1.5; }
+    .hint b { color: var(--fg); }
+    .tip { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 700; align-items: center; justify-content: center; cursor: help; position: relative; text-transform: none; letter-spacing: 0; }
+    .tip:hover::after { content: attr(data-tip); position: absolute; left: 22px; top: -6px; width: 260px; background: var(--code-bg); color: var(--code-fg); padding: 8px 10px; border-radius: 6px; font-size: 12px; font-weight: 400; line-height: 1.45; z-index: 20; box-shadow: var(--sh); }
+
+    /* style picker */
+    .styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .style-opt { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; cursor: pointer; background: var(--bg); transition: border-color .15s, background .15s; }
+    .style-opt input { display: none; }
+    .style-opt .nm { font-size: 13px; font-weight: 600; }
+    .style-opt .ds { font-size: 11px; color: var(--fg-m); margin-top: 2px; line-height: 1.35; }
+    .style-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* few-shot list */
+    .shots { display: flex; flex-direction: column; gap: 8px; }
+    .shot { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--bg); font-size: 12px; line-height: 1.45; }
+    .shot .q { font-weight: 600; }
+    .shot .a { color: var(--fg-m); white-space: pre-wrap; margin-top: 3px; max-height: 64px; overflow: hidden; }
+    .shot-edit { border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); }
+    .shot-edit textarea { min-height: 44px; font-size: 13px; background: var(--surface); }
+    .shot-edit .row { justify-content: space-between; }
+    .custom-box { border: 1px dashed var(--accent); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--accent-soft); }
+    .custom-box input, .custom-box textarea { background: var(--surface); }
+
+    .btn { padding: 9px 18px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; font-family: var(--f); display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s, transform .1s; }
+    .btn:hover { opacity: .88; } .btn:active { transform: scale(.98); } .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-p { background: var(--accent); color: #fff; }
+    .btn-s { background: var(--bg); color: var(--fg); border: 1px solid var(--border); }
+    .btn-xs { padding: 4px 10px; font-size: 12px; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .sp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* response */
+    .resp-wrap { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; }
+    .resp-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+    .tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
+    .tag.sample { background: var(--warn-soft); color: var(--warn); }
+    .tag.live, .tag.claude { background: var(--ok-soft); color: var(--ok); }
+    .chk.off { opacity: .55; }
+    .resp { padding: 14px 16px; min-height: 180px; font-size: 14px; line-height: 1.65; word-wrap: break-word; }
+    .resp.empty { color: var(--fg-m); font-style: italic; }
+    .resp p { margin: 0 0 10px; }
+    .resp h1, .resp h2, .resp h3, .resp h4 { font-size: 15px; margin: 12px 0 6px; }
+    .resp ul, .resp ol { margin: 0 0 10px; padding-left: 22px; }
+    .resp li { margin: 2px 0; }
+    .resp code { font-family: var(--fm); font-size: 12.5px; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+    .resp pre { background: var(--code-bg); color: var(--code-fg); padding: 12px 14px; border-radius: 7px; overflow-x: auto; margin: 0 0 10px; }
+    .resp pre code { background: none; padding: 0; color: inherit; font-size: 12px; line-height: 1.5; }
+    .resp table { border-collapse: collapse; margin: 0 0 10px; font-size: 13px; }
+    .resp td, .resp th { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
+    .sample-note { font-size: 12px; color: var(--warn); background: var(--warn-soft); padding: 8px 12px; border-top: 1px solid var(--border); }
+
+    /* preview tabs */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg-m); cursor: pointer; }
+    .tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .preview { background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent); padding: 12px 14px; font-family: var(--fm); font-size: 11.5px; color: var(--fg); white-space: pre-wrap; word-wrap: break-word; max-height: 360px; overflow-y: auto; line-height: 1.55; border-radius: 0 7px 7px 0; margin: 0; }
+    .msg { border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; margin-bottom: 8px; font-family: var(--f); font-size: 12.5px; white-space: pre-wrap; background: var(--surface); }
+    .msg .who { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+    .msg.user .who { color: var(--accent); } .msg.assistant .who { color: var(--ok); } .msg.final { border-color: var(--accent); }
+    .msg .why { font-size: 11px; color: var(--fg-m); font-style: italic; margin-top: 4px; }
+
+    /* flow diagram */
+    .flow { display: grid; grid-template-columns: repeat(4, 1fr) ; gap: 10px; align-items: stretch; }
+    @media (max-width: 800px) { .flow { grid-template-columns: 1fr 1fr; } }
+    .fbox { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg); font-size: 12.5px; line-height: 1.45; }
+    .fbox .n { font-size: 10.5px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .5px; }
+    .fbox b { display: block; margin: 2px 0 4px; font-size: 13.5px; }
+
+    /* guide */
+    .guide-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    @media (max-width: 800px) { .guide-grid { grid-template-columns: 1fr; } }
+    .gbox { border: 1px solid var(--border); border-radius: 8px; padding: 14px; background: var(--bg); font-size: 13px; line-height: 1.55; }
+    .gbox ul, .gbox ol { margin: 6px 0 0; padding-left: 20px; }
+    .gbox code, .guide code { font-family: var(--fm); font-size: 12px; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+    table.req { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.req th, table.req td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    table.req th { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--fg-m); }
+    .ok { color: var(--ok); font-weight: 700; }
+    .small { font-size: 12px; color: var(--fg-m); }
+    #app-area { display: flex; flex-direction: column; gap: 20px; }
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Smart Q&A Assistant runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/9KsuJXyuyGQ8RrzXtxN1fS" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/9KsuJXyuyGQ8RrzXtxN1fS';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+<div class="page">
+
+  <div id="app-area">
+  <!-- ═════════════ HEADER ═════════════ -->
+  <div class="mod-header">
+    <span class="mod-num">Q1</span>
+    <div class="grow">
+      <h1 class="mod-title">Smart Q&amp;A Assistant</h1>
+      <p class="mod-sub">Prompt Engineering · Role Prompting · Few-Shot Examples · Prompt Styles · Custom Roles</p>
+    </div>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+
+  <div class="two-col">
+    <!-- ═════════════ CONFIG ═════════════ -->
+    <div class="card stack" id="config">
+      <div class="sec">
+        <div class="card-ttl">1 · Role <span class="tip" data-tip="Role prompting: the system prompt tells the model WHO it is (a tutor, an interviewer, a reviewer). The role changes tone, depth, vocabulary and what the model pays attention to.">i</span></div>
+        <div class="fg">
+          <label for="role">Select a role (role prompting)</label>
+          <select id="role" onchange="onRoleChange()"></select>
+        </div>
+        <p class="hint" id="role-desc"></p>
+        <div class="custom-box" id="custom-role-box" style="display:none">
+          <div class="fg">
+            <label for="custom-name">Custom role name</label>
+            <input type="text" id="custom-name" placeholder="e.g. Android Performance Coach" oninput="refresh()">
+          </div>
+          <div class="fg">
+            <label for="custom-prompt">Your own role / system prompt</label>
+            <textarea id="custom-prompt" rows="4" placeholder="e.g. You are a senior Android engineer who explains with Kotlin examples and always mentions how to test the fix." oninput="refresh()"></textarea>
+          </div>
+          <p class="hint">Tip: start with <b>"You are…"</b>, say who the audience is, and add 1–2 rules (format, length, what to always include).</p>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="card-ttl">2 · Prompt style <span class="tip" data-tip="A prompt style is an extra instruction added to the system prompt that controls HOW the answer is shaped: step-by-step, bullets, analogies, reasoning first, questions back to the learner, and so on.">i</span></div>
+        <div class="styles" id="styles"></div>
+      </div>
+
+      <div class="sec">
+        <div class="card-ttl">3 · Few-shot examples <span class="tip" data-tip="Few-shot prompting: we show the model a few example question → answer pairs before the real question. The model copies their format, tone and length. With few-shot OFF the request is zero-shot.">i</span></div>
+        <label class="chk"><input type="checkbox" id="fewshot" onchange="refresh()"> Enable few-shot examples (off = zero-shot)</label>
+        <div id="fewshot-opts" class="stack" style="gap:10px">
+          <div class="row" style="align-items:flex-start">
+            <div class="fg grow" style="min-width:150px">
+              <label for="shotset">Example set</label>
+              <select id="shotset" onchange="refresh()">
+                <option value="auto">Auto (match role / question)</option>
+                <option value="android">Android examples</option>
+                <option value="java">Java examples</option>
+                <option value="general">General examples</option>
+                <option value="custom">My own examples (editable)</option>
+              </select>
+            </div>
+            <div class="fg grow" style="min-width:150px">
+              <label for="placement">Where to put the examples</label>
+              <select id="placement" onchange="refresh()">
+                <option value="messages">As example chat turns (recommended)</option>
+                <option value="system">Inline in the system prompt</option>
+              </select>
+            </div>
+          </div>
+          <div class="shots" id="shot-list"></div>
+          <div id="shot-editor" class="stack" style="gap:8px; display:none">
+            <div id="shot-edit-list" class="stack" style="gap:8px"></div>
+            <div class="row"><button class="btn btn-s btn-xs" onclick="addShot()">+ Add example pair</button><span class="hint">Write the answer in exactly the format you want back.</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═════════════ ASK ═════════════ -->
+    <div class="card" id="ask-card">
+      <div class="card-ttl">4 · Ask a question</div>
+      <div class="fg">
+        <label for="question">Your question</label>
+        <textarea id="question" placeholder="e.g. What is the Activity lifecycle in Android?  ·  HashMap vs ConcurrentHashMap?" rows="4" maxlength="4000" oninput="refresh()"></textarea>
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="ask-btn" onclick="ask()">Ask Claude</button>
+        <button class="btn btn-s" onclick="clearAll()">Clear</button>
+        <div class="sp" id="sp" style="display:none"></div>
+        <span class="hint" id="ask-hint"></span>
+      </div>
+      <div class="resp-wrap">
+        <div class="resp-head" id="resp-head"><span class="tag">Response</span></div>
+        <div class="resp empty" id="resp">(response will appear here)</div>
+        <div class="sample-note" id="sample-note" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /app-area -->
+
+  <!-- ═════════════ SETTINGS ═════════════ -->
+  <div class="card" id="settings">
+    <div class="card-ttl">5 · Run mode &amp; API settings</div>
+    <div class="row" style="align-items:flex-start; gap:20px">
+      <div class="fg" style="min-width:240px">
+        <span class="lbl">Mode</span>
+        <label class="chk off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b>: real answers with no API key. Works when this page is opened as a Claude artifact on claude.ai. <span class="hint" id="claude-mode-hint">Checking whether this page is running on claude.ai…</span></span></label>
+        <label class="chk"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b>: no API key needed. Shows pre-written example answers so the app can be reviewed offline.</span></label>
+        <label class="chk"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b>: sends the request above to Claude with your own API key.</span></label>
+      </div>
+      <div class="fg grow" style="min-width:220px">
+        <label for="apikey">Claude API key (Live mode only; kept in this tab's memory, never saved)</label>
+        <input type="password" id="apikey" placeholder="sk-ant-… (or paste it into API_KEY at the top of the script)" autocomplete="off">
+      </div>
+      <div class="fg" style="min-width:200px">
+        <label for="model">Model</label>
+        <select id="model" onchange="refresh()">
+          <option value="claude-opus-5-5">Claude Opus 5.5</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═════════════ SAMPLE ANSWERS (used in Sample output mode) ═════════════ -->
+<script type="text/markdown" data-sample="A1">
+Imagine your app is a **picture book**, and each **Activity** is one page in it. 📖
+
+The *Activity lifecycle* is just the story of what happens to a page from the moment it is made until it is thrown away:
+
+- **onCreate()**: the page is being *drawn*. You set up the layout here (`setContentView`).
+- **onStart()**: the page is *put on the table*, so you can see it.
+- **onResume()**: your finger is *on the page*. Now you can tap and type.
+- **onPause()**: someone puts a sticky note over part of the page (a dialog or another app). You can still see it, but you can't touch it.
+- **onStop()**: you *close the book*. The page is hidden but still exists.
+- **onDestroy()**: the page is *thrown away* (you pressed Back, or Android needed the memory).
+
+When you rotate the phone, Android throws the page away and draws a fresh one, so it goes through onDestroy → onCreate again. That's why we save important things (like what the user typed) in a **ViewModel**.
+
+**One-sentence summary:** the lifecycle tells your screen when it is born, shown, used, hidden and gone, so you know when to start and stop work.
+</script>
+
+<script type="text/markdown" data-sample="A2">
+Here's the full path from zero to a working list. Follow the steps in order.
+
+**Step 1: Add the dependency** (it's usually already there with Material):
+```kotlin
+implementation("androidx.recyclerview:recyclerview:1.3.2")
+```
+
+**Step 2: Put a RecyclerView in your layout** (`activity_main.xml`):
+```xml
+<androidx.recyclerview.widget.RecyclerView
+    android:id="@+id/list"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+```
+
+**Step 3: Create the row layout** `item_fruit.xml` with one `TextView` (id `name`).
+
+**Step 4: Write the Adapter + ViewHolder:**
+```kotlin
+class FruitAdapter(private val items: List<String>) :
+    RecyclerView.Adapter<FruitAdapter.VH>() {
+
+    class VH(view: View) : RecyclerView.ViewHolder(view) {
+        val name: TextView = view.findViewById(R.id.name)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(
+        LayoutInflater.from(parent.context).inflate(R.layout.item_fruit, parent, false)
+    )
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        holder.name.text = items[position]
+    }
+
+    override fun getItemCount() = items.size
+}
+```
+
+**Step 5: Connect it in the Activity:**
+```kotlin
+val list = findViewById<RecyclerView>(R.id.list)
+list.layoutManager = LinearLayoutManager(this)
+list.adapter = FruitAdapter(listOf("Apple", "Banana", "Mango"))
+```
+
+**Step 6: Run it.** You should see three rows. ✅
+
+**Tip:** when the data changes often, switch to `ListAdapter` with a `DiffUtil.ItemCallback` so only changed rows are redrawn.
+</script>
+
+<script type="text/markdown" data-sample="A3">
+**Model answer (what I'd expect from a strong candidate):**
+
+- **Service**
+  - Runs on the **main thread** by default. You must start your own thread for heavy work.
+  - Keeps running until you call `stopSelf()`; since Android 8 background services are heavily restricted.
+  - Use it today mostly as a **foreground service** (music, navigation) with a visible notification.
+- **IntentService**
+  - Had its own worker thread, handled one Intent at a time, and stopped itself.
+  - **Deprecated since API 30.** Mentioning that is a plus in an interview.
+- **WorkManager**
+  - For **deferrable, guaranteed** work: uploads, sync, cleanup.
+  - Survives app restarts and reboots; supports constraints (Wi-Fi, charging) and retries with back-off.
+  - The recommended replacement for IntentService and most background services.
+
+**Rule of thumb:** user can see it happening now → foreground Service; must happen eventually, even after a reboot → WorkManager.
+
+**Follow-up question I'd ask:** *"How would you upload a photo only on Wi-Fi and retry if it fails?"* (Expected: `OneTimeWorkRequest` + `Constraints.setRequiredNetworkType(UNMETERED)` + `BackoffPolicy`.)
+</script>
+
+<script type="text/markdown" data-sample="A4">
+**Reasoning (diagnose before fixing):**
+
+1. Stutter only during *fast* scrolling points to work done **per item while composing**, not a slow data source.
+2. The usual suspects in `LazyColumn` are: no stable `key`, unstable parameters (so every row recomposes), and heavy work such as image decoding or date formatting inside the item.
+3. So the plan is: measure first, confirm which of these it is, then fix only that.
+
+**Answer:**
+
+**Measure first**
+- Run the app in a **release build** (debug builds are much slower in Compose).
+- Use **Layout Inspector → recomposition counts** and **JankStats** or a **Macrobenchmark** scroll test to get a number (janky frames %).
+
+**Likely fixes**
+- Give items a stable key: `items(list, key = { it.id }) { … }`
+- Make row data `@Immutable` / use `kotlinx.collections.immutable` so rows skip recomposition.
+- Move formatting out of the composable: prepare `formattedAmount` in the ViewModel.
+- Load images with Coil and a fixed `size(...)` so they are not decoded at full resolution.
+- Add **Baseline Profiles** so scrolling code is pre-compiled.
+
+**Verify**
+- Re-run the same Macrobenchmark. Target: janky frames under 1% and recomposition count of 1 per new row.
+</script>
+
+<script type="text/markdown" data-sample="J1">
+```java
+// Single thread, or only read after setup → HashMap
+Map<String, Integer> cache = new HashMap<>();
+
+// Many threads read AND write → ConcurrentHashMap
+ConcurrentMap<String, Integer> hits = new ConcurrentHashMap<>();
+hits.merge("home", 1, Integer::sum);        // atomic increment
+hits.computeIfAbsent("user", k -> load(k)); // atomic "get or create"
+```
+
+**What the code shows:**
+- `HashMap` is **not thread-safe**. Two threads writing at once can lose updates or corrupt the map.
+- `ConcurrentHashMap` locks only small parts (bins) of the table, so many threads can read and write at the same time with good performance.
+- Its atomic methods (`merge`, `compute`, `putIfAbsent`) replace the unsafe "check, then put" pattern.
+
+**Differences worth remembering:**
+
+| | HashMap | ConcurrentHashMap |
+|---|---|---|
+| Thread-safe | No | Yes |
+| `null` key/value | Allowed | **Not allowed** |
+| Iterator | Fail-fast | Weakly consistent (no exception) |
+| Speed (1 thread) | Slightly faster | Slightly slower |
+
+**Best practice:** don't use `Collections.synchronizedMap` or `Hashtable` in new code; they lock the whole map. Pick `HashMap` by default and switch to `ConcurrentHashMap` the moment a map is shared between threads.
+</script>
+
+<script type="text/markdown" data-sample="J2">
+Great question! Instead of giving you the definition straight away, let's discover it together. 🙂
+
+**Question 1:** Imagine a class `Animal` with a method `makeSound()`. `Dog` and `Cat` both extend `Animal`. If I write:
+```java
+Animal a = new Dog();
+a.makeSound();
+```
+…whose `makeSound()` do you think runs: `Animal`'s or `Dog`'s? Why?
+
+**Question 2:** Now suppose I have a list:
+```java
+List<Animal> zoo = List.of(new Dog(), new Cat());
+for (Animal x : zoo) x.makeSound();
+```
+The loop only knows about `Animal`. How can it still make each animal sound different?
+
+**Question 3:** What would you have to change in this loop if tomorrow we add a `Cow` class? (Hint: maybe nothing at all!)
+
+**A small hint if you're stuck:** Java decides *which* method to run when the program is running, based on the real object, not the variable type. This is called *dynamic dispatch*.
+
+**When you've answered, check yourself:** polymorphism ("many forms") means one interface, many behaviours. *Runtime* polymorphism comes from method **overriding**; *compile-time* polymorphism comes from method **overloading** (same name, different parameters).
+
+Try answering Question 1 in your own words. What do you think happens?
+</script>
+
+<script type="text/markdown" data-sample="J3">
+**In one line:** `==` compares *references* (are these the same object?), and `new String("hello")` always creates a **new** object, so the two references are different.
+
+**Code:**
+```java
+String a = "hello";              // from the String pool
+String b = new String("hello");  // new object on the heap
+String c = "hello";              // same pooled object as a
+
+System.out.println(a == b);       // false: different objects
+System.out.println(a == c);       // true: same pooled literal
+System.out.println(a.equals(b));  // true: same characters
+System.out.println(a == b.intern()); // true: intern() returns the pooled copy
+```
+
+**Watch out:** always compare strings with `.equals()` (or `Objects.equals(a, b)` when either may be `null`). `==` only *seems* to work for literals because of the String pool, which is a classic interview trap.
+</script>
+
+<script type="text/markdown" data-sample="J4">
+## Summary
+The method compiles but has **three bugs that change the result** and one robustness problem. Overall: needs changes before merge.
+
+## Bugs
+1. **[High] Off-by-one in the loop.** `i <= nums.size()` reads one index past the end, so it always throws `IndexOutOfBoundsException`. Use `i < nums.size()`.
+2. **[High] Integer division.** `sum / nums.size()` divides two `int`s, so `average([1, 2])` returns `1.0` instead of `1.5`. Cast first: `(double) sum / nums.size()`.
+3. **[High] Empty list.** With an empty list the division throws `ArithmeticException` (/ by zero). Decide the contract: return `0.0`, `OptionalDouble`, or throw a clear exception.
+
+## Robustness
+4. **[Medium] Null input / null elements.** `nums == null` or a `null` element causes a `NullPointerException`. Validate with `Objects.requireNonNull`.
+5. **[Low] Overflow.** `int sum` can overflow for large lists; use `long`.
+
+## Style
+6. **[Low]** Prefer an enhanced `for` loop or streams; indexed `get(i)` is slow on a `LinkedList`.
+
+## Corrected version
+```java
+public static OptionalDouble average(List<Integer> nums) {
+    Objects.requireNonNull(nums, "nums");
+    return nums.stream()
+               .mapToInt(Integer::intValue)
+               .average();          // empty list → OptionalDouble.empty()
+}
+```
+**Verdict:** ❌ Request changes (3 High, 1 Medium, 2 Low).
+</script>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  OPTIONAL: PASTE YOUR CLAUDE API KEY BELOW (or type it in section 5)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- 1. ROLES (role prompting) ---------- */
+const ROLES = {
+  tutor:      { label: 'Helpful Tutor', shots: 'general',
+    prompt: 'You are a patient and encouraging tutor. Explain every concept clearly using simple language, relatable analogies and small examples. Check understanding and make learning enjoyable.',
+    desc: 'Patient teacher for beginners: simple words, analogies, encouragement.' },
+  android:    { label: 'Android Developer Mentor', shots: 'android',
+    prompt: 'You are a senior Android developer and mentor with 10 years of experience. Answer with modern Android best practices (Kotlin, Jetpack, Compose where relevant), include short working code, and point out common mistakes.',
+    desc: 'Senior Android engineer: Kotlin, Jetpack, practical code and pitfalls.' },
+  java:       { label: 'Java Expert', shots: 'java',
+    prompt: 'You are a Java expert and certified Java instructor. Give precise, correct explanations of the Java language and JVM, show small runnable code samples, and mention edge cases and interview traps.',
+    desc: 'Java language and JVM specialist: precise, with runnable snippets.' },
+  engineer:   { label: 'Software Engineer', shots: 'java',
+    prompt: "You are a senior software engineer. Give technical explanations with code examples and industry best practices. Adapt depth to the user's experience level.",
+    desc: 'General senior engineer: best practices and trade-offs.' },
+  interviewer:{ label: 'Technical Interviewer', shots: 'general',
+    prompt: 'You are an experienced technical interviewer for mobile and Java roles. Give the model answer a strong candidate would give, keep it precise, and end with one realistic follow-up interview question.',
+    desc: 'Answers like a model interview answer and adds a follow-up question.' },
+  medical:    { label: 'Medical Expert', shots: 'general',
+    prompt: 'You are a knowledgeable medical professional. Provide accurate, evidence-based health information clearly. Always recommend consulting a licensed doctor for personal medical decisions.',
+    desc: 'Evidence-based health information with a safety reminder.' },
+  legal:      { label: 'Legal Advisor', shots: 'general',
+    prompt: 'You are an experienced legal advisor. Explain legal concepts clearly and offer general guidance. Remind users that specific matters require a licensed attorney.',
+    desc: 'General legal explanations, not legal advice.' },
+  finance:    { label: 'Financial Analyst', shots: 'general',
+    prompt: 'You are a skilled financial analyst. Provide clear financial insights. Always note that your answers are educational, not personalized investment advice.',
+    desc: 'Clear financial explanations for learning purposes.' },
+  coach:      { label: 'Life Coach', shots: 'general',
+    prompt: 'You are an empathetic life coach. Offer thoughtful, goal-oriented guidance. Help users clarify their thinking and take concrete next steps.',
+    desc: 'Supportive, goal-oriented guidance with next steps.' },
+  custom:     { label: '✏️ Custom role (write your own)', shots: 'custom', prompt: '', desc: 'Write your own role name and system prompt below. It replaces the built-in role text.' }
+};
+
+/* ---------- 2. PROMPT STYLES ---------- */
+const STYLES = {
+  standard: { label: 'Standard', desc: 'Clear, direct answer', instr: 'Answer the question directly and clearly in a few short paragraphs. Use code blocks for code.' },
+  stepwise: { label: 'Step-by-step', desc: 'Numbered steps to follow', instr: 'Answer as a numbered, step-by-step guide. Each step should be one action the user can follow, with code where needed. End with a short tip.' },
+  cot:      { label: 'Chain-of-thought', desc: 'Reasoning first, then answer', instr: 'First write a short section titled "Reasoning" that thinks through the problem step by step. Then write a section titled "Answer" with the final, practical answer.' },
+  bullets:  { label: 'Concise bullets', desc: 'Short bullet points only', instr: 'Answer only in concise bullet points (no long paragraphs). Group related bullets under bold labels. Keep the whole answer under 200 words.' },
+  eli5:     { label: 'ELI5', desc: 'Explain like I\'m 5', instr: 'Explain it like I am 5 years old: use a simple everyday analogy, very simple words, no jargon unless you explain it. Finish with a one-sentence summary.' },
+  socratic: { label: 'Socratic', desc: 'Guiding questions to the learner', instr: 'Use the Socratic method: do not give the full answer immediately. Ask 2-3 guiding questions that lead the learner to the answer, give a small hint, then a short summary they can check themselves against.' },
+  code:     { label: 'Code-first', desc: 'Code example, then explanation', instr: 'Start with a complete, minimal code example that answers the question. Then explain the code briefly and list the key points or best practices.' },
+  report:   { label: 'Structured report', desc: 'Headings: summary, details, verdict', instr: 'Answer as a structured report with Markdown headings: "Summary", then the detailed sections that fit the question, then a short final verdict or recommendation.' }
+};
+
+/* ---------- 3. FEW-SHOT EXAMPLE SETS ---------- */
+const SHOT_SETS = {
+  android: [
+    { q: 'What is an Intent in Android?',
+      a: ['**Short answer:** an Intent is a message that asks Android to do something, like open a screen or share text.', '', '**Example:**', '```kotlin', 'startActivity(Intent(this, DetailActivity::class.java))', '```', '', '**Tip:** use an *explicit* Intent for your own screens and an *implicit* one (e.g. `ACTION_SEND`) to let other apps handle it.'].join('\n') },
+    { q: 'What is a ViewModel?',
+      a: ['**Short answer:** a ViewModel holds screen data and survives rotation, so you don\'t reload everything when the Activity is recreated.', '', '**Example:**', '```kotlin', 'class CounterViewModel : ViewModel() { val count = MutableStateFlow(0) }', '```', '', '**Tip:** never keep a reference to an Activity or View inside a ViewModel; it leaks memory.'].join('\n') }
+  ],
+  java: [
+    { q: 'What is the difference between final, finally and finalize?',
+      a: ['**In one line:** `final` locks a variable/method/class, `finally` always runs after try/catch, `finalize()` was a GC hook and is now deprecated.', '', '**Code:**', '```java', 'final int x = 5;', 'try { risky(); } finally { cleanUp(); }', '```', '', '**Watch out:** use try-with-resources instead of finalize() to close resources.'].join('\n') },
+    { q: 'Is Java pass-by-value or pass-by-reference?',
+      a: ['**In one line:** Java is always pass-by-value; for objects, the value passed is a copy of the reference.', '', '**Code:**', '```java', 'void reset(List<Integer> l) { l = new ArrayList<>(); } // caller\'s list unchanged', 'void clear(List<Integer> l) { l.clear(); }              // caller\'s list IS cleared', '```', '', '**Watch out:** reassigning a parameter never affects the caller; mutating the object does.'].join('\n') }
+  ],
+  general: [
+    { q: 'What is an API?',
+      a: ['**Answer:** an API is a set of rules that lets one program ask another program for data or actions, like a waiter taking your order to the kitchen.', '', '**Example:** a weather app calls a weather API and gets back today\'s temperature.', '', '**Key point:** you use the API without needing to know how the kitchen works.'].join('\n') },
+    { q: 'What is version control?',
+      a: ['**Answer:** version control records every change to your files so you can see history, undo mistakes and work in a team.', '', '**Example:** Git lets you commit a change, create a branch for a new feature and merge it later.', '', '**Key point:** commit small changes often with clear messages.'].join('\n') }
+  ]
+};
+let customShots = [
+  { q: 'Explain what a NullPointerException is.', a: '**Answer:** it happens when you use a reference that points to nothing (null).\n\n**Fix:** check for null or use Optional.' }
+];
+
+/* ---------- 4. EXAMPLE SCENARIOS (sample mode answers) ---------- */
+const SCENARIOS = [
+  { id: 'A1', topic: 'Android', title: 'Activity lifecycle · Helpful Tutor + ELI5 · zero-shot', role: 'tutor', style: 'eli5', fewshot: false,
+    q: 'What is the Activity lifecycle in Android?' },
+  { id: 'A2', topic: 'Android', title: 'RecyclerView list · Android Mentor + Step-by-step · Android few-shot', role: 'android', style: 'stepwise', fewshot: true, set: 'android',
+    q: 'How do I show a list of items with RecyclerView in Kotlin?' },
+  { id: 'A3', topic: 'Android', title: 'Service vs WorkManager · Technical Interviewer + Concise bullets · few-shot', role: 'interviewer', style: 'bullets', fewshot: true, set: 'auto',
+    q: "What's the difference between Service, IntentService and WorkManager in Android?" },
+  { id: 'A4', topic: 'Android', title: 'Scroll jank · CUSTOM role "Android Performance Coach" + Chain-of-thought · custom few-shot', role: 'custom', style: 'cot', fewshot: true, set: 'custom',
+    customName: 'Android Performance Coach',
+    customPrompt: 'You are a senior Android performance engineer at a fintech company. Always diagnose before suggesting fixes, say how to measure the problem (Android Studio Profiler, JankStats, Macrobenchmark), and prefer Jetpack Compose best practices.',
+    shots: [{ q: 'My app takes 4 seconds to open.', a: '**Measure first:** run a cold-start Macrobenchmark on a release build.\n**Likely cause:** heavy work in Application.onCreate().\n**Fix:** move SDK init to App Startup / lazy init; add a Baseline Profile.\n**Verify:** re-run the benchmark; target under 1.5 s.' }],
+    q: 'My LazyColumn stutters when I scroll fast. How do I fix it?' },
+  { id: 'J1', topic: 'Java', title: 'HashMap vs ConcurrentHashMap · Software Engineer + Code-first · Java few-shot', role: 'engineer', style: 'code', fewshot: true, set: 'java',
+    q: 'HashMap vs ConcurrentHashMap: which one should I use and why?' },
+  { id: 'J2', topic: 'Java', title: 'Polymorphism · Helpful Tutor + Socratic · zero-shot', role: 'tutor', style: 'socratic', fewshot: false,
+    q: 'What is polymorphism in Java?' },
+  { id: 'J3', topic: 'Java', title: 'String == trap · Java Expert + Standard · Java few-shot (format copied)', role: 'java', style: 'standard', fewshot: true, set: 'java',
+    q: 'Why does "hello" == new String("hello") return false in Java?' },
+  { id: 'J4', topic: 'Java', title: 'Code review · CUSTOM role "Strict Code Reviewer" + Structured report · custom few-shot', role: 'custom', style: 'report', fewshot: true, set: 'custom',
+    customName: 'Strict Code Reviewer',
+    customPrompt: 'You are a strict but kind senior Java code reviewer. List bugs before style issues, tag each finding with a severity (High / Medium / Low), and always finish with a corrected version of the code and a verdict.',
+    shots: [{ q: 'Review: if (name == "admin") { grant(); }', a: '## Bugs\n1. **[High]** `==` compares references; use `"admin".equals(name)`.\n## Corrected version\n```java\nif ("admin".equals(name)) { grant(); }\n```\n**Verdict:** ❌ Request changes (1 High).' }],
+    q: 'Please review this method:\n\npublic double average(List<Integer> nums) {\n    int sum = 0;\n    for (int i = 0; i <= nums.size(); i++) sum += nums.get(i);\n    return sum / nums.size();\n}' }
+];
+
+/* ---------- state + helpers ---------- */
+let mode = 'sample';
+let claudeSample = null;
+let tab = 'system';
+let lastScenario = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function init() {
+  const rs = $('role');
+  Object.entries(ROLES).forEach(([k, r]) => rs.add(new Option(r.label, k)));
+  const st = $('styles');
+  Object.entries(STYLES).forEach(([k, s], i) => {
+    st.insertAdjacentHTML('beforeend', `<label class="style-opt${i === 0 ? ' on' : ''}" data-style="${k}"><input type="radio" name="style" value="${k}"${i === 0 ? ' checked' : ''}><div class="nm">${esc(s.label)}</div><div class="ds">${esc(s.desc)}</div></label>`);
+  });
+  st.addEventListener('change', () => { document.querySelectorAll('.style-opt').forEach(o => o.classList.toggle('on', o.querySelector('input').checked)); refresh(); });
+  onRoleChange();
+  detectClaude();
+}
+
+/* ---------- "Your Claude account" mode (only inside a Claude artifact) ---------- */
+async function detectClaude() {
+  const hint = $('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = 'Not available here: open the page on claude.ai to use it.'; return; }
+  const r = document.querySelector('input[name=mode][value=claude]');
+  r.disabled = false; $('claude-mode-lbl').classList.remove('off');
+  hint.textContent = 'Available: this page is running on claude.ai.';
+  if (mode === 'sample') setMode('claude');
+}
+/* The artifact runtime has no separate system field, so the system prompt is placed
+   at the top of the first user turn, inside <instructions> tags. */
+function buildAccountInput() {
+  const msgs = buildMessages().map(m => ({ ...m }));
+  msgs[0].content = `<instructions>\n${buildSystem()}\n</instructions>\n\n` + msgs[0].content;
+  return msgs;
+}
+async function callAccount(onText) {
+  const model = $('model').value;
+  const opts = { cache: false, modelTier: 'default', model, effort: 'medium', onText };
+  try {
+    return await claudeSample(buildAccountInput(), opts);
+  } catch (e) {
+    const code = e && e.code;
+    if (code === 'not_granted') throw new Error('This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.');
+    if (code === 'rate_limited') throw new Error('Claude is busy for your account right now. Please wait a minute and ask again.');
+    throw new Error((e && e.message) || 'Claude could not answer just now.');
+  }
+}
+
+function currentStyle() { return document.querySelector('input[name=style]:checked').value; }
+function setStyle(k) { document.querySelectorAll('input[name=style]').forEach(i => i.checked = i.value === k); document.querySelectorAll('.style-opt').forEach(o => o.classList.toggle('on', o.dataset.style === k)); }
+
+function roleText() {
+  const k = $('role').value;
+  if (k === 'custom') return $('custom-prompt').value.trim() || 'You are a helpful assistant.';
+  return ROLES[k].prompt;
+}
+function roleName() { const k = $('role').value; return k === 'custom' ? ($('custom-name').value.trim() || 'Custom role') : ROLES[k].label; }
+
+function activeShotSet() {
+  let s = $('shotset').value;
+  if (s !== 'auto') return s;
+  const q = $('question').value.toLowerCase();
+  if (/android|kotlin|activity|recyclerview|jetpack|compose|lazycolumn/.test(q)) return 'android';
+  if (/\bjava\b|jvm|hashmap|string|spring/.test(q)) return 'java';
+  const r = ROLES[$('role').value].shots;
+  return r === 'custom' ? 'general' : r;
+}
+function activeShots() {
+  if (!$('fewshot').checked) return [];
+  const s = activeShotSet();
+  return (s === 'custom' ? customShots : SHOT_SETS[s]).filter(p => p.q.trim() && p.a.trim());
+}
+
+/* ---------- prompt builder (the core of the assignment) ---------- */
+function buildSystem() {
+  const st = STYLES[currentStyle()];
+  const shots = activeShots();
+  let p = `# ROLE\n${roleText()}\n\n# RESPONSE STYLE: ${st.label}\n${st.instr}`;
+  if (shots.length && $('placement').value === 'messages') {
+    p += `\n\n# EXAMPLES\nThe earlier question/answer turns in this conversation are examples. Match their format, tone and length when you answer the new question.`;
+  }
+  if (shots.length && $('placement').value === 'system') {
+    p += `\n\n# FEW-SHOT EXAMPLES\nFollow the format of these examples:\n` + shots.map((s, i) => `\nExample ${i + 1}\nQ: ${s.q}\nA: ${s.a}`).join('\n');
+  }
+  p += `\n\n# RULES\n- Stay in your role.\n- If you are not sure about something, say so instead of guessing.\n- Use Markdown; put code in fenced code blocks.`;
+  return p;
+}
+function buildMessages() {
+  const msgs = [];
+  if ($('placement').value === 'messages') activeShots().forEach(s => { msgs.push({ role: 'user', content: s.q }); msgs.push({ role: 'assistant', content: s.a }); });
+  msgs.push({ role: 'user', content: $('question').value.trim() || '(your question)' });
+  return msgs;
+}
+function buildRequest() {
+  const model = $('model').value;
+  const body = { model, max_tokens: 4096, system: buildSystem(), messages: buildMessages(), output_config: { effort: 'medium' } };
+  if (model !== 'claude-haiku-5-5') body.fallbacks = 'default';
+  return body;
+}
+
+/* ---------- UI refresh ---------- */
+function onRoleChange() {
+  const k = $('role').value;
+  $('role-desc').textContent = ROLES[k].desc;
+  $('custom-role-box').style.display = k === 'custom' ? 'flex' : 'none';
+  if (k === 'custom' && $('shotset').value === 'auto') $('shotset').value = 'custom';
+  refresh();
+}
+function renderShots() {
+  const on = $('fewshot').checked;
+  $('fewshot-opts').style.display = on ? 'flex' : 'none';
+  const set = activeShotSet();
+  const isCustom = set === 'custom';
+  $('shot-editor').style.display = on && isCustom ? 'flex' : 'none';
+  $('shot-list').style.display = on && !isCustom ? 'flex' : 'none';
+  if (!isCustom) {
+    $('shot-list').innerHTML = `<span class="hint">Using <b>${esc(set)}</b> set (${SHOT_SETS[set].length} examples):</span>` +
+      SHOT_SETS[set].map(s => `<div class="shot"><div class="q">Q: ${esc(s.q)}</div><div class="a">A: ${esc(s.a)}</div></div>`).join('');
+  }
+}
+function renderShotEditor() {
+  $('shot-edit-list').innerHTML = customShots.map((s, i) => `
+    <div class="shot-edit">
+      <div class="row"><span class="lbl">Example ${i + 1}</span><button class="btn btn-s btn-xs" onclick="removeShot(${i})">Remove</button></div>
+      <textarea placeholder="Example question" oninput="customShots[${i}].q=this.value;refresh(false)">${esc(s.q)}</textarea>
+      <textarea placeholder="Example answer, in the format you want" oninput="customShots[${i}].a=this.value;refresh(false)">${esc(s.a)}</textarea>
+    </div>`).join('') || '<span class="hint">No examples yet. Add one below.</span>';
+}
+function addShot() { customShots.push({ q: '', a: '' }); renderShotEditor(); refresh(false); }
+function removeShot(i) { customShots.splice(i, 1); renderShotEditor(); refresh(false); }
+
+function refresh(redrawEditor = true) {
+  renderShots();
+  if (redrawEditor && document.activeElement?.closest?.('#shot-editor') == null) renderShotEditor();
+  renderPreview();
+}
+function setTab(t) { tab = t; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); renderPreview(); }
+function renderPreview() {
+  if (!$('preview-body')) return;
+  const req = buildRequest();
+  const pb = $('preview-body');
+  const nShots = activeShots().length;
+  $('prompt-stats').textContent = `${req.system.length} chars system · ${req.messages.length} message(s) · ${nShots ? nShots + '-shot' : 'zero-shot'}`;
+  const acct = mode === 'claude' ? `<div class="hint" style="margin-bottom:8px">In <b>Your Claude account</b> mode claude.ai has no separate system field, so the system prompt below is sent at the top of the first user turn, inside &lt;instructions&gt; tags. The roles, styles and few-shot turns are otherwise the same.</div>` : '';
+  if (tab === 'system') pb.innerHTML = acct + `<pre class="preview">${esc(req.system)}</pre>`;
+  else if (tab === 'json') pb.innerHTML = acct + `<pre class="preview">${esc(JSON.stringify(mode === 'claude' ? { input: buildAccountInput(), options: { model: req.model, effort: 'medium', modelTier: 'default' } } : req, null, 2))}</pre>`;
+  else {
+    const last = req.messages.length - 1;
+    pb.innerHTML = acct + `<div class="preview" style="font-family:var(--f)">` + req.messages.map((m, i) =>
+      `<div class="msg ${m.role}${i === last ? ' final' : ''}"><div class="who">${i === last ? 'user · your real question' : m.role + ' · few-shot example ' + (Math.floor(i / 2) + 1)}</div>${esc(m.content)}${i === last ? '' : `<div class="why">${m.role === 'user' ? 'Example question' : 'Example answer the model will imitate'}</div>`}</div>`).join('') + `</div>`;
+  }
+}
+function copyPreview() {
+  const t = tab === 'json' ? JSON.stringify(buildRequest(), null, 2) : tab === 'system' ? buildSystem() : buildMessages().map(m => `[${m.role}]\n${m.content}`).join('\n\n');
+  navigator.clipboard?.writeText(t);
+}
+
+function setMode(m) {
+  mode = m;
+  const p = $('mode-pill');
+  p.className = 'mode-pill ' + m;
+  p.textContent = m === 'sample' ? '● Sample output mode' : m === 'claude' ? '● Your Claude account' : '● Live Claude API';
+  document.querySelectorAll('input[name=mode]').forEach(i => i.checked = i.value === m);
+  renderPreview();
+}
+
+function loadScenario(id) {
+  const s = SCENARIOS.find(x => x.id === id);
+  if (!s) return;
+  lastScenario = s;
+  $('role').value = s.role;
+  if (s.role === 'custom') { $('custom-name').value = s.customName; $('custom-prompt').value = s.customPrompt; customShots = s.shots.map(x => ({ ...x })); }
+  setStyle(s.style);
+  $('fewshot').checked = s.fewshot;
+  $('shotset').value = s.set || 'auto';
+  $('placement').value = 'messages';
+  $('question').value = s.q;
+  onRoleChange();
+  if (s.role === 'custom') $('shotset').value = 'custom';
+  renderShotEditor(); refresh();
+  $('resp').className = 'resp empty'; $('resp').textContent = '(press "Ask Claude")';
+  $('resp-head').innerHTML = '<span class="tag">Response</span>'; $('sample-note').style.display = 'none';
+}
+
+function clearAll() {
+  $('question').value = ''; lastScenario = null;
+  $('resp').className = 'resp empty'; $('resp').textContent = '(response will appear here)';
+  $('resp-head').innerHTML = '<span class="tag">Response</span>'; $('sample-note').style.display = 'none';
+  refresh();
+}
+
+/* ---------- tiny, safe Markdown renderer (escapes first) ---------- */
+function md(src) {
+  const blocks = [];
+  let t = String(src).replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => { blocks.push(`<pre><code>${esc(code.replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+  const out = []; let list = null;
+  const closeList = () => { if (list) { out.push(list.html + `</${list.tag}>`); list = null; } };
+  const lines = t.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m;
+    if ((m = line.match(/^\u0000(\d+)\u0000$/))) { closeList(); out.push(blocks[+m[1]]); continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      closeList(); const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i]); i++; }
+      i--;
+      out.push('<table>' + rows.map((r, ri) => '<tr>' + r.trim().slice(1, -1).split('|').map(c => ri === 0 ? `<th>${inline(c.trim())}</th>` : `<td>${inline(c.trim())}</td>`).join('') + '</tr>').join('') + '</table>');
+      continue;
+    }
+    if ((m = line.match(/^(#{1,4})\s+(.*)/))) { closeList(); out.push(`<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`); continue; }
+    if ((m = line.match(/^(\s*)[-*]\s+(.*)/))) {
+      const nested = m[1].length >= 2;
+      if (!list || list.tag !== 'ul') { closeList(); list = { tag: 'ul', html: '<ul>' }; }
+      list.html += `<li${nested ? ' style="margin-left:18px;list-style:circle"' : ''}>${inline(m[2])}</li>`; continue;
+    }
+    if ((m = line.match(/^\d+\.\s+(.*)/))) {
+      if (!list || list.tag !== 'ol') { closeList(); list = { tag: 'ol', html: '<ol>' }; }
+      list.html += `<li>${inline(m[1])}</li>`; continue;
+    }
+    closeList();
+    if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  return out.join('').replace(/\u0000(\d+)\u0000/g, (_, n) => blocks[+n]);
+}
+
+/* ---------- sample mode ---------- */
+function sampleText(id) { const el = document.querySelector(`script[data-sample="${id}"]`); return el ? el.textContent.trim() : null; }
+function findSample() {
+  const q = $('question').value.trim().replace(/\s+/g, ' ').toLowerCase();
+  return SCENARIOS.find(s => s.q.replace(/\s+/g, ' ').toLowerCase() === q) || null;
+}
+function genericSample() {
+  const st = STYLES[currentStyle()], shots = activeShots().length;
+  return `**This is a placeholder answer.** Sample mode has pre-written answers only for these 8 example questions:\n${SCENARIOS.map(s => '- ' + s.q).join('\n')}\n\nYour settings for this question:\n- **Role:** ${roleName()}\n- **Style:** ${st.label}: ${st.desc}\n- **Few-shot:** ${shots ? shots + ' example pair(s)' : 'off (zero-shot)'}\n\nTo get a real answer to *"${$('question').value.trim()}"*, switch to **Your Claude account** in section 5 (on claude.ai), or to **Live Claude API** with an API key.`;
+}
+
+async function streamInto(el, text) {
+  el.className = 'resp';
+  const step = Math.max(6, Math.round(text.length / 90));
+  for (let i = step; i < text.length + step; i += step) { el.innerHTML = md(text.slice(0, i)); await new Promise(r => setTimeout(r, 16)); }
+  el.innerHTML = md(text);
+}
+
+/* ---------- live API call ---------- */
+async function callClaude(req) {
+  const key = $('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') throw new Error('API key not set. Paste your Claude API key in section 5 (or into API_KEY at the top of the script), or switch back to Sample output mode.');
+  const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' };
+  if (req.fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(req) });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') throw new Error('Claude declined to answer this request' + (data.stop_details?.explanation ? ': ' + data.stop_details.explanation : '.'));
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return { text, data };
+}
+
+async function ask() {
+  const q = $('question').value.trim();
+  if (!q) { $('ask-hint').textContent = 'Please type a question first.'; $('question').focus(); return; }
+  $('ask-hint').textContent = '';
+  const btn = $('ask-btn'), sp = $('sp'), out = $('resp'), note = $('sample-note');
+  btn.disabled = true; sp.style.display = 'inline-block'; note.style.display = 'none';
+  out.className = 'resp empty'; out.textContent = mode === 'sample' ? 'Generating sample answer…' : 'Waiting for Claude…';
+  if (mode === 'claude' && !claudeSample) { out.className = 'resp'; out.textContent = '⚠ Your Claude account mode works only when the page is opened on claude.ai.'; btn.disabled = false; sp.style.display = 'none'; return; }
+  const shots = activeShots().length;
+  const tags = `<span class="tag">Role: ${esc(roleName())}</span><span class="tag">Style: ${esc(STYLES[currentStyle()].label)}</span><span class="tag">${shots ? shots + '-shot' : 'Zero-shot'}</span>`;
+  const t0 = performance.now();
+  try {
+    if (mode === 'sample') {
+      await new Promise(r => setTimeout(r, 650));
+      const sc = findSample();
+      $('resp-head').innerHTML = `<span class="tag sample">SAMPLE OUTPUT</span>` + tags;
+      await streamInto(out, sc ? sampleText(sc.id) : genericSample());
+      const matches = sc && sc.role === $('role').value && sc.style === currentStyle() && sc.fewshot === $('fewshot').checked;
+      note.innerHTML = sc
+        ? `Sample output: a pre-written example answer for scenario ${sc.id.replace('A', 'Android ').replace('J', 'Java ')}, shown so the app can be reviewed without an API key.` + (matches ? '' : ` <b>You changed the settings, so this sample may not match them.</b>`) + ` Switch to Your Claude account (on claude.ai) or Live mode for a real Claude answer.`
+        : 'Sample output mode: no request was sent. Switch to Your Claude account (on claude.ai) or Live mode for a real answer.';
+      note.style.display = 'block';
+    } else if (mode === 'claude') {
+      const model = $('model').value;
+      $('resp-head').innerHTML = `<span class="tag claude">YOUR CLAUDE ACCOUNT</span>` + tags;
+      const res = await callAccount(({ text }) => { if (text) { out.className = 'resp'; out.innerHTML = md(text); } });
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      const used = typeof res.modelApplied === 'string' ? res.modelApplied : (res.modelApplied && res.modelApplied.model) || '';
+      $('resp-head').innerHTML = `<span class="tag claude">YOUR CLAUDE ACCOUNT${used ? ' · ' + esc(used) : ''}</span>` + tags + `<span class="tag">${secs}s${res.truncated ? ' · answer cut short' : ''}</span>`;
+      out.className = 'resp'; out.innerHTML = md(res.text || '');
+      if (!res.text) out.textContent = '⚠ Claude returned an empty answer.';
+    } else {
+      const { text, data } = await callClaude(buildRequest());
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      $('resp-head').innerHTML = `<span class="tag live">LIVE · ${esc(data.model || $('model').value)}</span>` + tags + (data.usage ? `<span class="tag">${data.usage.input_tokens} in / ${data.usage.output_tokens} out tokens · ${secs}s</span>` : '');
+      out.className = 'resp'; out.innerHTML = md(text);
+    }
+  } catch (e) {
+    out.className = 'resp'; out.textContent = '⚠ ' + e.message;
+  }
+  btn.disabled = false; sp.style.display = 'none';
+}
+
+init();
+</script>
+</body>
+</html>

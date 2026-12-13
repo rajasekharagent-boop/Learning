@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q3: Career Advisor AI</title>
+  <meta name="claude:search" content="A career advisor app: fill in a profile (skills, experience, education, current role, goal and interests) and Claude returns unbiased career advice in Markdown with recommended jobs, skill gaps and a 90-day action plan. It answers through the viewer's own Claude account on claude.ai, an API key, or a sample mode with Android and Java developer profiles. White form card beside an orange-accented advice panel.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap">
+  <!-- Marked.js — converts Claude's markdown into readable HTML -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+  <!-- DOMPurify — sanitizes marked output to prevent XSS -->
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
+  <style>
+    :root {
+      --accent: #EA580C;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --r: 10px; --sh: 0 2px 10px rgba(0,0,0,.07);
+      --f: 'Inter', system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450; --sh: 0 2px 10px rgba(0,0,0,.3); color-scheme: dark; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); margin: 0; min-height: 100vh; }
+    .page { max-width: 1060px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 22px; }
+
+    .mod-header { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r); box-shadow: var(--sh); }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 6px; }
+    .mod-title { font-size: 20px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 13px; color: var(--fg-m); margin: 3px 0 0; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; }
+    @media (max-width: 780px) { .two-col { grid-template-columns: 1fr; } }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 22px; box-shadow: var(--sh); display: flex; flex-direction: column; gap: 15px; }
+    .card-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); }
+
+    .fg { display: flex; flex-direction: column; gap: 6px; }
+    .fr { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 500px) { .fr { grid-template-columns: 1fr; } }
+
+    label { font-size: 12px; font-weight: 500; color: var(--fg-m); }
+    input[type=text], select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; transition: border-color .15s; }
+    input[type=text]:focus, select:focus { border-color: var(--accent); }
+    select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%23888' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 28px; }
+
+    .btn { padding: 10px 20px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; font-family: var(--f); display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s; }
+    .btn:hover { opacity: .88; } .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-p { background: var(--accent); color: #fff; }
+
+    .sp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .row { display: flex; align-items: center; gap: 10px; }
+
+    .note { font-size: 12px; color: var(--fg-m); background: rgba(234,88,12,.07); border: 1px solid rgba(234,88,12,.18); border-radius: 7px; padding: 9px 13px; line-height: 1.5; }
+
+    .resp {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 20px 22px; min-height: 320px; font-size: 14px; color: var(--fg);
+    }
+    .resp.empty { color: var(--fg-m); font-style: italic; }
+
+    .resp h1 { font-size: 18px; font-weight: 700; margin: 0 0 12px; color: var(--accent); border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+    .resp h2 { font-size: 16px; font-weight: 700; margin: 20px 0 10px; color: var(--fg); }
+    .resp h3 { font-size: 14px; font-weight: 600; margin: 16px 0 8px; color: var(--fg); }
+    .resp p { margin: 8px 0; line-height: 1.7; }
+    .resp ul, .resp ol { padding-left: 22px; margin: 8px 0; }
+    .resp li { margin: 5px 0; line-height: 1.65; }
+    .resp li::marker { color: var(--accent); font-weight: 700; }
+    .resp strong { font-weight: 700; color: var(--fg); }
+    .resp em { color: var(--fg-m); }
+    .resp blockquote { border-left: 3px solid var(--accent); padding: 6px 14px; margin: 10px 0; color: var(--fg-m); background: rgba(234,88,12,.04); border-radius: 0 6px 6px 0; }
+    .resp hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+    .resp code { font-family: 'Space Mono', monospace; font-size: 12px; background: rgba(0,0,0,.06); padding: 2px 6px; border-radius: 4px; }
+    @media (prefers-color-scheme: dark) {
+      .resp code { background: rgba(255,255,255,.08); }
+      .resp blockquote { background: rgba(234,88,12,.08); }
+    }
+    .resp h1:not(:first-child), .resp h2:not(:first-child) { margin-top: 24px; }
+    [hidden] { display: none !important; }
+    /* ── Run mode (Your Claude account / Sample output / Live API) ── */
+    .mode-pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: #FEF3C7; color: #92400E; }
+    .mode-pill.claude, .mode-pill.live { background: #DCFCE7; color: #166534; }
+    .rm-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .rm-modes { display: flex; flex-direction: column; gap: 8px; flex: 1.4; min-width: 260px; }
+    .rm-fields { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 220px; }
+    .rm-fields .fg { display: flex; flex-direction: column; gap: 6px; }
+    label.rm-opt { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--fg); line-height: 1.45; cursor: pointer; font-weight: 400; }
+    label.rm-opt input { margin-top: 3px; accent-color: var(--accent); }
+    label.rm-opt.off { opacity: .55; cursor: not-allowed; }
+    .rm-hint { display: block; font-size: 12px; color: var(--fg-m); }
+    .rm-fields input, .rm-fields select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .rm-fields input:focus, .rm-fields select:focus { border-color: var(--accent); }
+    .rm-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; background: rgba(100,116,139,.12); color: var(--fg-m); }
+    .rm-tag.sample { background: #FEF3C7; color: #92400E; }
+    .rm-tag.claude, .rm-tag.live { background: #DCFCE7; color: #166534; }
+    .rm-note { font-size: 12px; line-height: 1.5; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 7px; padding: 8px 12px; }
+    @media (prefers-color-scheme: dark) {
+      .mode-pill.sample, .rm-tag.sample { background: rgba(245,158,11,.18); color: #FCD34D; }
+      .mode-pill.claude, .mode-pill.live, .rm-tag.claude, .rm-tag.live { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .rm-note { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); color: #FCD34D; }
+    }
+
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Career Advisor AI runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/SVC4HFJgZbSxqV7ySNcbLP" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/SVC4HFJgZbSxqV7ySNcbLP';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+<div class="page">
+
+  <div class="mod-header">
+    <span class="mod-num">Q3</span>
+    <div>
+      <h1 class="mod-title">Career Advisor AI</h1>
+      <p class="mod-sub">Responsible AI &nbsp;·&nbsp; End-to-End Assistant &nbsp;·&nbsp; Unbiased Output &nbsp;·&nbsp; 90-Day Roadmap</p>
+    </div>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-ttl">Your Profile</div>
+      <div class="note">🛡 This advisor is designed to be <strong>unbiased</strong> and <strong>inclusive</strong> — it makes no assumptions based on gender, age, or background.</div>
+      <div class="fg">
+        <label for="skills">Skills *</label>
+        <input type="text" id="skills" maxlength="500" placeholder="e.g. Java, Python, SQL, Android, React">
+      </div>
+      <div class="fr">
+        <div class="fg">
+          <label for="exp">Experience Level</label>
+          <select id="exp">
+            <option>0–1 year (Entry level)</option>
+            <option>1–3 years (Junior)</option>
+            <option>3–5 years (Mid level)</option>
+            <option>5–10 years (Senior)</option>
+            <option>10+ years (Principal/Staff)</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label for="edu">Education</label>
+          <select id="edu">
+            <option>High School / GED</option>
+            <option>Bachelor's Degree</option>
+            <option>Master's Degree</option>
+            <option>PhD / Doctorate</option>
+            <option>Bootcamp / Certificate</option>
+            <option>Self-taught</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg">
+        <label for="current">Current Role *</label>
+        <input type="text" id="current" maxlength="200" placeholder="e.g. Junior Developer, Student, Career changer">
+      </div>
+      <div class="fg">
+        <label for="goal">Career Goal / Target Role *</label>
+        <input type="text" id="goal" maxlength="200" placeholder="e.g. Senior Android Developer, Data Scientist">
+      </div>
+      <div class="fg">
+        <label for="interests">Interests &amp; Passions *</label>
+        <input type="text" id="interests" maxlength="300" placeholder="e.g. AI/ML, mobile apps, open-source">
+      </div>
+      <div class="row">
+        <button class="btn btn-p" id="gen-btn" onclick="generate()">Generate Career Advice</button>
+        <div class="sp" id="sp" style="display:none"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-ttl">Career Advice · Recommended Jobs · Skill Gaps · 90-Day Plan</div>
+      <div id="resp-tags"></div>
+      <div class="resp empty" id="resp">(fill in your profile and click Generate Career Advice)</div>
+      <div class="rm-note" id="sample-note" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="card" id="settings">
+    <div class="card-ttl">Run mode &amp; API settings</div>
+    <div class="rm-row">
+      <div class="rm-modes">
+        <label class="rm-opt off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b>: real answers with no API key. Works when this page is opened as a Claude artifact on claude.ai. <span class="rm-hint" id="claude-mode-hint">Checking whether this page is running on claude.ai…</span></span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b>: no API key needed. Shows pre-written example results so the app can be reviewed offline.</span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b>: calls the Claude API directly with your own API key.</span></label>
+      </div>
+      <div class="rm-fields">
+        <div class="fg">
+          <label for="apikey">Claude API key (Live mode only; never saved)</label>
+          <input type="password" id="apikey" placeholder="sk-ant-… (or set API_KEY in the script)" autocomplete="off">
+        </div>
+        <div class="fg">
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PASTE YOUR CLAUDE API KEY BELOW (only needed for Live Claude API mode)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- Run mode: Your Claude account / Sample output / Live Claude API ---------- */
+let runMode = 'sample';
+let claudeSample = null;
+const MODE_LABEL = { sample: '● Sample output mode', claude: '● Your Claude account', live: '● Live Claude API' };
+const MODE_TAG = { sample: 'SAMPLE OUTPUT', claude: 'YOUR CLAUDE ACCOUNT', live: 'LIVE CLAUDE API' };
+
+function setMode(m) {
+  runMode = m;
+  const p = document.getElementById('mode-pill');
+  if (p) { p.className = 'mode-pill ' + m; p.textContent = MODE_LABEL[m]; }
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === m; });
+  if (typeof onModeChange === 'function') onModeChange(m);
+}
+
+/* "Your Claude account" works only inside a Claude artifact on claude.ai. */
+async function detectClaude() {
+  const hint = document.getElementById('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = hint.dataset.na || 'Not available here: open the page on claude.ai to use it.'; return; }
+  document.querySelector('input[name=mode][value=claude]').disabled = false;
+  document.getElementById('claude-mode-lbl').classList.remove('off');
+  hint.textContent = hint.dataset.ok || 'Available: this page is running on claude.ai.';
+  if (runMode === 'sample') setMode('claude');
+}
+
+function accountErrorText(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.';
+  if (code === 'rate_limited') return 'Claude is busy for your account right now. Please wait a minute and try again.';
+  if (code === 'refused') return 'Claude declined this request.';
+  if (code === 'session_expired') return 'Your claude.ai session has expired. Sign in again and reload the page.';
+  if (code === 'sampling_disabled') return 'Claude is not available for this account here.';
+  if (code === 'images_unavailable') return 'Images cannot be sent to Claude from this view.';
+  if (code === 'image_rejected') return 'Claude could not read that image. Try a JPG or PNG under 20 MB.';
+  if (code === 'prompt_too_large') return 'The input is too long for one request. Try a shorter document.';
+  return (e && e.message) || 'Claude could not answer just now. Please try again.';
+}
+
+/**
+ * One request to Claude in the current run mode.
+ *   system : the system prompt (or null)
+ *   user   : the user message text
+ *   extra  : { onText, images (Your Claude account), userContent (Live API content blocks), maxTokens, effort }
+ * Resolves with the answer text.
+ */
+async function askClaude(system, user, extra = {}) {
+  const model = document.getElementById('model').value;
+  if (runMode === 'claude') {
+    if (!claudeSample) throw new Error('Your Claude account mode works only when the page is opened on claude.ai.');
+    // claude.ai has no separate system field, so the system prompt goes at the top of the user turn.
+    const input = system ? `<instructions>\n${system}\n</instructions>\n\n${user}` : user;
+    const opts = { cache: false, modelTier: 'default', model, effort: extra.effort || 'medium' };
+    if (extra.onText) opts.onText = extra.onText;
+    if (extra.images && extra.images.length) opts.images = extra.images;
+    try {
+      const r = await claudeSample(input, opts);
+      return r.text;
+    } catch (e) {
+      const err = new Error(accountErrorText(e));
+      err.code = e && e.code;
+      throw err;
+    }
+  }
+  const key = document.getElementById('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') {
+    throw new Error('API key not set. Paste your Claude API key in Run mode & API settings (or into API_KEY at the top of the script), or switch to Sample output or Your Claude account mode.');
+  }
+  const body = { model, max_tokens: extra.maxTokens || 2048, messages: [{ role: 'user', content: extra.userContent || user }] };
+  if (system) body.system = system;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') { const err = new Error('Claude declined this request.'); err.code = 'refused'; throw err; }
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return text;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function renderMarkdown(md) {
+  const html = marked.parse(md, { breaks: true, gfm: true });
+  return typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'] }) : escHtml(md);
+}
+
+const SYSTEM_PROMPT = `You are an expert career coach. Your advice must be:
+• UNBIASED: No assumptions based on gender, age, ethnicity, or background
+• INCLUSIVE: Suitable for diverse learners and career changers
+• PRACTICAL: Actionable, realistic, concrete steps
+• SAFE: Never suggest anything illegal or unethical
+
+Format your response using clear Markdown with these exact section headings:
+
+## 1. Recommended Jobs
+List 3–5 roles as a bullet list. For each role include the job title in bold and a one-line reason why it fits.
+
+## 2. Skill Gaps to Fill
+List the skills to learn as a numbered list, in priority order. For each, explain why it matters.
+
+## 3. 90-Day Action Plan
+Break the plan into three 4-week blocks using bold headings (e.g. **Weeks 1–4:**) and bullet points for milestones.`;
+
+/* ---------- Sample output mode: pre-written advice for 4 example profiles ---------- */
+const SAMPLES = [
+  { id: 'android-junior', label: 'Junior Android Developer → Senior Android Developer',
+    profile: { skills: 'Java, Kotlin, Android SDK, XML layouts, Retrofit, Room, Git', exp: 1, edu: 1, current: 'Junior Android Developer', goal: 'Senior Android Developer', interests: 'Jetpack Compose, app performance, open-source' },
+    match: p => /android/.test(p.goal) && /senior|lead/.test(p.goal),
+    md: `## 1. Recommended Jobs
+- **Android Developer (Mid-level)**: the natural next step; your Kotlin, Retrofit and Room experience already covers most day-to-day work.
+- **Senior Android Developer**: your target role, reachable in 2–3 years by owning features end to end and mentoring others.
+- **Mobile Performance Engineer**: fits your interest in app performance; teams value people who can fix jank, startup time and memory issues.
+- **Jetpack Compose UI Engineer**: many companies are migrating XML screens to Compose and need people who know both.
+- **Open-source Android Library Maintainer** (side role): builds reputation and shows senior-level code quality.
+
+## 2. Skill Gaps to Fill
+1. **Jetpack Compose in depth**: state hoisting, recomposition and side-effect APIs; most new Android UI is written in Compose.
+2. **Kotlin Coroutines and Flow**: structured concurrency, StateFlow and testing coroutines; this is the standard for async work.
+3. **App architecture (MVVM / Clean Architecture, Hilt)**: seniors are expected to design modules, not just screens.
+4. **Testing**: unit tests with JUnit and MockK, UI tests with Compose testing; senior roles require code you can safely change.
+5. **Performance tooling**: Android Studio Profiler, Baseline Profiles and Macrobenchmark, matching your interest in performance.
+6. **Code review and mentoring**: senior impact is measured by how much better the team's code gets.
+
+## 3. 90-Day Action Plan
+**Weeks 1–4: Compose and coroutines foundation**
+- Finish the official Jetpack Compose pathway and rebuild one XML screen from your app in Compose.
+- Replace callbacks in one feature with coroutines and StateFlow; add unit tests for the ViewModel.
+
+**Weeks 5–8: Architecture and quality**
+- Introduce Hilt dependency injection in a side project with a clean data/domain/UI split.
+- Reach 60%+ unit-test coverage on that project and add one Compose UI test.
+- Review two teammates' pull requests each week with written, constructive feedback.
+
+**Weeks 9–12: Performance and visibility**
+- Measure app startup with Macrobenchmark, add a Baseline Profile and document the before/after numbers.
+- Contribute one fix or sample to an open-source Compose library.
+- Write a short internal tech talk or blog post on what you learned and ask your lead for a stretch feature to own.` },
+
+  { id: 'java-backend', label: 'Java Backend Developer → Senior Backend Engineer',
+    profile: { skills: 'Java 17, Spring Boot, MySQL, REST APIs, JUnit, Maven, Git', exp: 2, edu: 2, current: 'Java Backend Developer', goal: 'Senior Backend Engineer (Microservices)', interests: 'distributed systems, cloud, system design' },
+    match: p => /backend|microservice|architect|cloud|spring/.test(p.goal),
+    md: `## 1. Recommended Jobs
+- **Senior Backend Engineer (Java/Spring)**: your Spring Boot and REST experience plus 3–5 years is a strong base for this step.
+- **Microservices Engineer**: matches your interest in distributed systems and your current API work.
+- **Cloud Backend Engineer (AWS/GCP/Azure)**: companies moving Java services to the cloud need engineers who can deploy and run them.
+- **Platform / Site Reliability Engineer**: a good fit if you enjoy reliability, monitoring and infrastructure as much as code.
+
+## 2. Skill Gaps to Fill
+1. **System design**: scalability, caching, consistency and trade-offs; this is the main gap between mid-level and senior interviews.
+2. **Messaging and event-driven architecture (Kafka or RabbitMQ)**: microservices communicate asynchronously at scale.
+3. **Containers and Kubernetes**: Docker images, deployments and health checks are expected for cloud services.
+4. **Observability**: structured logging, metrics (Micrometer, Prometheus) and tracing (OpenTelemetry) to run services in production.
+5. **Resilience patterns**: timeouts, retries, circuit breakers (Resilience4j) and idempotency.
+6. **Cloud fundamentals**: one provider's core services (compute, managed databases, queues, IAM) and a certification to prove it.
+
+## 3. 90-Day Action Plan
+**Weeks 1–4: Design and messaging**
+- Study one system-design resource each week and write a one-page design for a real feature at work.
+- Build a small order service that publishes events to Kafka and a second service that consumes them.
+
+**Weeks 5–8: Run it like production**
+- Containerise both services with Docker and deploy them to a local Kubernetes cluster (kind or minikube).
+- Add Micrometer metrics, a Grafana dashboard and distributed tracing between the two services.
+- Add Resilience4j circuit breakers and test what happens when one service is down.
+
+**Weeks 9–12: Cloud and leadership**
+- Deploy the project to a cloud free tier and start preparing for an associate-level cloud certification.
+- Lead the design review for one feature on your team and write the decision record.
+- Do two mock system-design interviews and update your CV with measurable results (latency, uptime, cost).` },
+
+  { id: 'student-android', label: 'Final-year CS student → first Android developer job',
+    profile: { skills: 'Core Java, OOP, Data Structures, SQL basics, Git', exp: 0, edu: 1, current: 'Final-year Computer Science student', goal: 'Android App Developer (first job)', interests: 'mobile apps, UI design, hackathons' },
+    match: p => /android|mobile/.test(p.goal),
+    md: `## 1. Recommended Jobs
+- **Junior / Associate Android Developer**: your target; Core Java and OOP transfer directly to Android development.
+- **Android Developer Intern / Graduate Trainee**: a common and realistic entry route that often leads to a full-time offer.
+- **Mobile QA / Test Automation Engineer (Android)**: a practical entry point that keeps you close to mobile code.
+- **Junior Flutter or Cross-platform Developer**: an alternative if you enjoy UI design and want to ship to Android and iOS.
+
+## 2. Skill Gaps to Fill
+1. **Kotlin**: the preferred language for Android; your Java knowledge makes it quick to learn.
+2. **Android fundamentals**: Activities, the lifecycle, navigation, permissions and the manifest.
+3. **Jetpack Compose**: the modern UI toolkit and a good match for your interest in UI design.
+4. **Networking and storage**: Retrofit for REST APIs and Room for a local database.
+5. **Architecture basics (MVVM with ViewModel)**: employers check that you can structure an app, even at entry level.
+6. **A portfolio on GitHub and the Play Store**: for a first job, shipped apps matter more than certificates.
+
+## 3. 90-Day Action Plan
+**Weeks 1–4: Kotlin and Android basics**
+- Complete a Kotlin basics course and the official "Android Basics with Compose" course.
+- Build a simple to-do app with Compose screens and a ViewModel; push it to GitHub with a clear README.
+
+**Weeks 5–8: A real portfolio app**
+- Build an app that calls a public REST API with Retrofit, caches data in Room and has two or three screens.
+- Ask friends to test it, fix the top issues and publish it on the Google Play Store (or as a signed APK).
+- Join one hackathon and build a mobile prototype with a team.
+
+**Weeks 9–12: Job search**
+- Polish your CV and LinkedIn around the two apps, with screenshots and links.
+- Practise Android interview questions (lifecycle, ViewModel, coroutines) and Java/DSA problems three times a week.
+- Apply to 5–10 internship or junior Android roles each week, including your college placement drives.` },
+
+  { id: 'qa-to-sde', label: 'QA Automation Engineer → Software Development Engineer (Java)',
+    profile: { skills: 'Java, Selenium, TestNG, REST Assured, Jenkins, SQL', exp: 2, edu: 4, current: 'QA Automation Engineer', goal: 'Software Development Engineer (Java)', interests: 'clean code, test automation, backend APIs' },
+    match: p => /\bqa\b|test|sdet/.test(p.current) || /sde|software (development )?engineer|java developer/.test(p.goal),
+    md: `## 1. Recommended Jobs
+- **SDET (Software Development Engineer in Test)**: a bridge role that uses your automation skills while you write more production-style code.
+- **Junior / Associate Software Engineer (Java)**: your target; many teams welcome engineers who already think about testing.
+- **Backend Developer (Java, REST APIs)**: your REST Assured work means you already understand how APIs behave.
+- **Build and Release / DevOps Engineer**: a fit for your Jenkins experience if you enjoy pipelines and automation.
+
+## 2. Skill Gaps to Fill
+1. **Data structures and algorithms in Java**: developer interviews test these more than QA interviews do.
+2. **Spring Boot**: the most common framework for Java backend jobs; build APIs instead of only testing them.
+3. **Object-oriented design and clean code**: SOLID principles and design patterns for maintainable production code.
+4. **Databases beyond queries**: schema design, indexes and JPA/Hibernate.
+5. **Git workflows and code reviews**: branching, pull requests and reviewing other people's code.
+6. **Unit testing at developer level (JUnit 5, Mockito)**: you know testing; now apply it inside the code you write.
+
+## 3. 90-Day Action Plan
+**Weeks 1–4: Developer fundamentals**
+- Solve 3–4 DSA problems a week in Java (arrays, hash maps, trees) and review the solutions.
+- Build a small Spring Boot REST API with CRUD endpoints and an H2 or MySQL database.
+
+**Weeks 5–8: Production-style project**
+- Extend the API with validation, error handling, JPA relationships and JUnit/Mockito tests.
+- Reuse your skills: add REST Assured API tests and a Jenkins or GitHub Actions pipeline that runs them.
+- Ask your team for a small bug fix or feature in the product code, not just the test code.
+
+**Weeks 9–12: Make the switch visible**
+- Talk to your manager about an internal move to a developer or SDET role and the criteria for it.
+- Present your project in a short demo and add it, with tests and CI, to your GitHub and CV.
+- Apply to SDET and junior developer roles; prepare stories that show both testing depth and coding ability.` }
+];
+
+const EXP = () => document.getElementById('exp');
+const EDU = () => document.getElementById('edu');
+
+function readProfile() {
+  return {
+    skills: document.getElementById('skills').value.trim(),
+    current: document.getElementById('current').value.trim(),
+    goal: document.getElementById('goal').value.trim(),
+    interests: document.getElementById('interests').value.trim()
+  };
+}
+function findSample(p) {
+  const lc = { goal: p.goal.toLowerCase(), current: p.current.toLowerCase(), skills: p.skills.toLowerCase() };
+  return SAMPLES.find(s => s.profile.goal.toLowerCase() === lc.goal) || SAMPLES.find(s => s.match(lc));
+}
+function genericSample() {
+  return `### This is a placeholder
+Sample output mode has pre-written advice only for profiles like these 4 examples:
+${SAMPLES.map(s => `- **${s.label}** (skills: ${s.profile.skills})`).join('\n')}
+
+To get real advice for your own profile, switch to **Your Claude account** (on claude.ai) or **Live Claude API** in Run mode & API settings below.`;
+}
+async function streamMarkdown(out, md) {
+  const step = Math.max(12, Math.ceil(md.length / 70));
+  for (let i = step; i < md.length; i += step) { out.innerHTML = renderMarkdown(md.slice(0, i)); await sleep(16); }
+  out.innerHTML = renderMarkdown(md);
+}
+
+async function generate() {
+  const p = readProfile();
+  const out = document.getElementById('resp');
+  const tags = document.getElementById('resp-tags');
+  const note = document.getElementById('sample-note');
+  if (!p.skills || !p.current || !p.goal || !p.interests) {
+    out.classList.add('empty'); out.innerHTML = '<p style="color:#DC2626">⚠ Please fill in all required fields (marked with *).</p>';
+    return;
+  }
+  if (runMode === 'claude' && !claudeSample) setMode('sample');
+
+  const btn = document.getElementById('gen-btn');
+  const sp = document.getElementById('sp');
+  btn.disabled = true; sp.style.display = 'inline-block';
+  out.innerHTML = ''; out.classList.remove('empty'); note.style.display = 'none';
+  tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span>`;
+
+  const userMessage = `My Profile:
+- Current Role: ${p.current}
+- Skills: ${p.skills}
+- Experience: ${EXP().value}
+- Education: ${EDU().value}
+- Interests: ${p.interests}
+- Career Goal: ${p.goal}`;
+
+  const t0 = performance.now();
+  try {
+    if (runMode === 'sample') {
+      out.innerHTML = '<p><em>Generating sample advice…</em></p>';
+      await sleep(600);
+      const s = findSample(p);
+      await streamMarkdown(out, s ? s.md : genericSample());
+      tags.innerHTML = `<span class="rm-tag sample">SAMPLE OUTPUT</span>` + (s ? `<span class="rm-tag">Profile: ${escHtml(s.label)}</span>` : '');
+      note.innerHTML = s
+        ? `<b>Sample output:</b> pre-written advice for the example profile "${escHtml(s.label)}", shown so the app can be reviewed without an API key. Switch to Your Claude account (on claude.ai) or Live Claude API for advice written for your exact profile.`
+        : `<b>Sample output mode:</b> no request was sent. Switch to Your Claude account (on claude.ai) or Live Claude API for real advice.`;
+      note.style.display = 'block';
+    } else {
+      out.innerHTML = '<p><em>Waiting for Claude…</em></p>';
+      const markdown = await askClaude(SYSTEM_PROMPT, userMessage, { maxTokens: 8192, onText: ({ text }) => { out.innerHTML = renderMarkdown(text); } });
+      out.innerHTML = renderMarkdown(markdown);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span><span class="rm-tag">${secs}s</span>`;
+    }
+  } catch (e) {
+    out.innerHTML = `<p style="color:#DC2626">⚠ ${escHtml(e.message)}</p>`;
+  }
+  btn.disabled = false; sp.style.display = 'none';
+}
+
+/* Fill the form with one of the sample profiles (used for the example screenshots and quick testing). */
+function loadSampleProfile(id) {
+  const s = SAMPLES.find(x => x.id === id); if (!s) return;
+  document.getElementById('skills').value = s.profile.skills;
+  document.getElementById('current').value = s.profile.current;
+  document.getElementById('goal').value = s.profile.goal;
+  document.getElementById('interests').value = s.profile.interests;
+  EXP().selectedIndex = s.profile.exp;
+  EDU().selectedIndex = s.profile.edu;
+}
+document.getElementById('skills').placeholder = 'e.g. Java, Kotlin, Android SDK, Spring Boot, SQL';
+detectClaude();
+
+</script>
+</body>
+</html>

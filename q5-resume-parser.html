@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q5: Resume Parser</title>
+  <meta name="claude:search" content="A resume parser: upload a resume as PDF, DOCX, text or an image, and Claude extracts the contact details, summary, skills, experience and education as structured JSON, shown as tidy cards with the raw JSON underneath. It runs through the viewer's own Claude account on claude.ai, an API key, or a sample mode with four made-up Android and Java developer resumes. White cards with purple accents.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap">
+  <!-- mammoth.js — extracts text from .docx files in the browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <style>
+    :root {
+      --accent: #9333EA;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --r: 10px; --sh: 0 2px 10px rgba(0,0,0,.07);
+      --f: 'Inter', system-ui, sans-serif; --fm: 'Space Mono', monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450; --sh: 0 2px 10px rgba(0,0,0,.3); color-scheme: dark; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); margin: 0; min-height: 100vh; }
+    .page { max-width: 1060px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 22px; }
+
+    .mod-header { display: flex; align-items: center; gap: 14px; padding: 20px 24px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r); box-shadow: var(--sh); }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; padding: 5px 11px; border-radius: 6px; }
+    .mod-title { font-size: 20px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 13px; color: var(--fg-m); margin: 3px 0 0; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; }
+    @media (max-width: 780px) { .two-col { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 22px; box-shadow: var(--sh); display: flex; flex-direction: column; gap: 16px; }
+    .card-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 2px dashed var(--border); border-radius: 10px; padding: 32px 20px;
+      text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(147,51,234,.04); }
+    .upload-zone:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .upload-icon { font-size: 36px; }
+    .upload-label { font-size: 14px; font-weight: 600; color: var(--fg); }
+    .upload-sub { font-size: 12px; color: var(--fg-m); }
+    .upload-input { display: none; }
+
+    /* File preview */
+    .file-preview { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+    .file-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+    .file-icon { font-size: 32px; flex-shrink: 0; }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 11px; color: var(--fg-m); margin-top: 2px; }
+    .clear-btn { background: none; border: none; color: var(--fg-m); cursor: pointer; font-size: 18px; padding: 4px; flex-shrink: 0; }
+    .clear-btn:hover { color: #DC2626; }
+
+    .btn { padding: 10px 20px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; font-family: var(--f); display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s; }
+    .btn:hover { opacity: .88; } .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-p { background: var(--accent); color: #fff; }
+
+    .sp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .row { display: flex; align-items: center; gap: 10px; }
+
+    /* Output */
+    .out-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 22px; box-shadow: var(--sh); }
+    .section { margin-bottom: 18px; }
+    .section-ttl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); margin-bottom: 8px; }
+    .field-row { display: flex; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+    .field-key { font-weight: 600; min-width: 110px; color: var(--fg-m); flex-shrink: 0; }
+    .field-val { color: var(--fg); }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag { background: rgba(147,51,234,.1); color: var(--accent); border-radius: 20px; padding: 3px 11px; font-size: 12px; font-weight: 500; border: 1px solid rgba(147,51,234,.2); }
+    @media (prefers-color-scheme: dark) { .tag { background: rgba(147,51,234,.18); } }
+    .exp-item { background: var(--bg); border-radius: 7px; padding: 10px 13px; margin-bottom: 8px; border: 1px solid var(--border); }
+    .exp-title { font-weight: 600; font-size: 14px; }
+    .exp-meta { font-size: 12px; color: var(--fg-m); margin-top: 2px; }
+    .placeholder { color: var(--fg-m); font-style: italic; font-size: 14px; }
+    .error-msg { color: #DC2626; font-size: 14px; }
+    [hidden] { display: none !important; }
+    .samples { display: flex; flex-direction: column; gap: 8px; }
+    .samples-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { background: var(--bg); border: 1px solid var(--border); color: var(--fg); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--f); }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .small-note { font-size: 12px; color: var(--fg-m); line-height: 1.5; }
+    details.raw { margin-top: 6px; }
+    details.raw summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .6px; }
+    details.raw pre { font-family: var(--fm); font-size: 11.5px; line-height: 1.5; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 12px; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; }
+    /* ── Run mode (Your Claude account / Sample output / Live API) ── */
+    .mode-pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: #FEF3C7; color: #92400E; }
+    .mode-pill.claude, .mode-pill.live { background: #DCFCE7; color: #166534; }
+    .rm-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .rm-modes { display: flex; flex-direction: column; gap: 8px; flex: 1.4; min-width: 260px; }
+    .rm-fields { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 220px; }
+    .rm-fields .fg { display: flex; flex-direction: column; gap: 6px; }
+    label.rm-opt { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--fg); line-height: 1.45; cursor: pointer; font-weight: 400; }
+    label.rm-opt input { margin-top: 3px; accent-color: var(--accent); }
+    label.rm-opt.off { opacity: .55; cursor: not-allowed; }
+    .rm-hint { display: block; font-size: 12px; color: var(--fg-m); }
+    .rm-fields input, .rm-fields select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .rm-fields input:focus, .rm-fields select:focus { border-color: var(--accent); }
+    .rm-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; background: rgba(100,116,139,.12); color: var(--fg-m); }
+    .rm-tag.sample { background: #FEF3C7; color: #92400E; }
+    .rm-tag.claude, .rm-tag.live { background: #DCFCE7; color: #166534; }
+    .rm-note { font-size: 12px; line-height: 1.5; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 7px; padding: 8px 12px; }
+    @media (prefers-color-scheme: dark) {
+      .mode-pill.sample, .rm-tag.sample { background: rgba(245,158,11,.18); color: #FCD34D; }
+      .mode-pill.claude, .mode-pill.live, .rm-tag.claude, .rm-tag.live { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .rm-note { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); color: #FCD34D; }
+    }
+
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Resume Parser runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/DFUG8f6vj5FxT8ZcP5assJ" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/DFUG8f6vj5FxT8ZcP5assJ';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+<div class="page">
+
+  <div class="mod-header">
+    <span class="mod-num">Q5</span>
+    <div>
+      <h1 class="mod-title">Resume Parser</h1>
+      <p class="mod-sub">Multimodal AI &nbsp;·&nbsp; Document Understanding &nbsp;·&nbsp; Structured Extraction &nbsp;·&nbsp; PDF · DOCX · Image</p>
+    </div>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+
+  <div class="two-col">
+    <!-- Left: Upload -->
+    <div class="card">
+      <div class="card-ttl">Upload Resume</div>
+      <div
+        class="upload-zone"
+        id="drop-zone"
+        tabindex="0"
+        onclick="document.getElementById('file-input').click()"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('file-input').click();}"
+        ondragover="event.preventDefault();this.classList.add('drag-over')"
+        ondragleave="this.classList.remove('drag-over')"
+        ondrop="handleDrop(event)"
+      >
+        <div class="upload-icon">📄</div>
+        <div class="upload-label">Click or drag &amp; drop your resume</div>
+        <div class="upload-sub">PDF, DOCX, TXT, or image (JPG, PNG, WEBP, GIF)</div>
+      </div>
+      <input type="file" id="file-input" class="upload-input" accept=".txt,.docx,.jpg,.jpeg,.png,.webp,.gif,.pdf" onchange="handleFile(this.files[0])">
+
+      <div id="file-preview" class="file-preview" style="display:none"></div>
+
+      <div class="samples">
+        <div class="small-note">No resume handy? Load one of these made-up sample resumes:</div>
+        <div class="samples-row" id="sample-chips"></div>
+      </div>
+
+      <div class="row">
+        <button class="btn btn-p" id="parse-btn" onclick="parseResume()" disabled>Parse Resume</button>
+        <div class="sp" id="sp" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- Right: Parsed output -->
+    <div class="out-card">
+      <div id="out-tags"></div>
+      <div id="output">
+        <p class="placeholder">(upload a resume and click Parse Resume to see extracted information here)</p>
+      </div>
+      <div class="rm-note" id="sample-note" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="card" id="settings">
+    <div class="card-ttl">Run mode &amp; API settings</div>
+    <div class="rm-row">
+      <div class="rm-modes">
+        <label class="rm-opt off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b>: real answers with no API key. Works when this page is opened as a Claude artifact on claude.ai. <span class="rm-hint" id="claude-mode-hint">Checking whether this page is running on claude.ai…</span></span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b>: no API key needed. Shows pre-written example results so the app can be reviewed offline.</span></label>
+        <label class="rm-opt"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b>: calls the Claude API directly with your own API key.</span></label>
+      </div>
+      <div class="rm-fields">
+        <div class="fg">
+          <label for="apikey">Claude API key (Live mode only; never saved)</label>
+          <input type="password" id="apikey" placeholder="sk-ant-… (or set API_KEY in the script)" autocomplete="off">
+        </div>
+        <div class="fg">
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PASTE YOUR CLAUDE API KEY BELOW (only needed for Live Claude API mode)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- Run mode: Your Claude account / Sample output / Live Claude API ---------- */
+let runMode = 'sample';
+let claudeSample = null;
+const MODE_LABEL = { sample: '● Sample output mode', claude: '● Your Claude account', live: '● Live Claude API' };
+const MODE_TAG = { sample: 'SAMPLE OUTPUT', claude: 'YOUR CLAUDE ACCOUNT', live: 'LIVE CLAUDE API' };
+
+function setMode(m) {
+  runMode = m;
+  const p = document.getElementById('mode-pill');
+  if (p) { p.className = 'mode-pill ' + m; p.textContent = MODE_LABEL[m]; }
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === m; });
+  if (typeof onModeChange === 'function') onModeChange(m);
+}
+
+/* "Your Claude account" works only inside a Claude artifact on claude.ai. */
+async function detectClaude() {
+  const hint = document.getElementById('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = hint.dataset.na || 'Not available here: open the page on claude.ai to use it.'; return; }
+  document.querySelector('input[name=mode][value=claude]').disabled = false;
+  document.getElementById('claude-mode-lbl').classList.remove('off');
+  hint.textContent = hint.dataset.ok || 'Available: this page is running on claude.ai.';
+  if (runMode === 'sample') setMode('claude');
+}
+
+function accountErrorText(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.';
+  if (code === 'rate_limited') return 'Claude is busy for your account right now. Please wait a minute and try again.';
+  if (code === 'refused') return 'Claude declined this request.';
+  if (code === 'session_expired') return 'Your claude.ai session has expired. Sign in again and reload the page.';
+  if (code === 'sampling_disabled') return 'Claude is not available for this account here.';
+  if (code === 'images_unavailable') return 'Images cannot be sent to Claude from this view.';
+  if (code === 'image_rejected') return 'Claude could not read that image. Try a JPG or PNG under 20 MB.';
+  if (code === 'prompt_too_large') return 'The input is too long for one request. Try a shorter document.';
+  return (e && e.message) || 'Claude could not answer just now. Please try again.';
+}
+
+/**
+ * One request to Claude in the current run mode.
+ *   system : the system prompt (or null)
+ *   user   : the user message text
+ *   extra  : { onText, images (Your Claude account), userContent (Live API content blocks), maxTokens, effort }
+ * Resolves with the answer text.
+ */
+async function askClaude(system, user, extra = {}) {
+  const model = document.getElementById('model').value;
+  if (runMode === 'claude') {
+    if (!claudeSample) throw new Error('Your Claude account mode works only when the page is opened on claude.ai.');
+    // claude.ai has no separate system field, so the system prompt goes at the top of the user turn.
+    const input = system ? `<instructions>\n${system}\n</instructions>\n\n${user}` : user;
+    const opts = { cache: false, modelTier: 'default', model, effort: extra.effort || 'medium' };
+    if (extra.onText) opts.onText = extra.onText;
+    if (extra.images && extra.images.length) opts.images = extra.images;
+    try {
+      const r = await claudeSample(input, opts);
+      return r.text;
+    } catch (e) {
+      const err = new Error(accountErrorText(e));
+      err.code = e && e.code;
+      throw err;
+    }
+  }
+  const key = document.getElementById('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') {
+    throw new Error('API key not set. Paste your Claude API key in Run mode & API settings (or into API_KEY at the top of the script), or switch to Sample output or Your Claude account mode.');
+  }
+  const body = { model, max_tokens: extra.maxTokens || 2048, messages: [{ role: 'user', content: extra.userContent || user }] };
+  if (system) body.system = system;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') { const err = new Error('Claude declined this request.'); err.code = 'refused'; throw err; }
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return text;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- Q5: Resume Parser ---------- */
+let currentFile = null;
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+
+function clearFile() {
+  currentFile = null;
+  const preview = document.getElementById('file-preview');
+  preview.style.display = 'none'; preview.innerHTML = '';
+  document.getElementById('parse-btn').disabled = true;
+  document.getElementById('file-input').value = '';
+}
+
+function handleFile(file) {
+  if (!file) return;
+  currentFile = file;
+  const preview = document.getElementById('file-preview');
+  preview.style.display = 'flex';
+  preview.innerHTML = '';
+
+  const info = document.createElement('div');
+  info.className = 'file-info';
+  info.innerHTML = `<div class="file-name">${escHtml(file.name)}</div><div class="file-size">${formatBytes(file.size)}</div>`;
+
+  const clear = document.createElement('button');
+  clear.className = 'clear-btn';
+  clear.title = 'Remove file';
+  clear.textContent = '×';
+  clear.onclick = clearFile;
+
+  if (file.type.startsWith('image/')) {
+    const img = document.createElement('img');
+    img.className = 'file-thumb';
+    img.alt = file.name;
+    const url = URL.createObjectURL(file);
+    img.onload = () => URL.revokeObjectURL(url);
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+    preview.appendChild(img);
+  } else {
+    const icon = document.createElement('div');
+    icon.className = 'file-icon';
+    icon.textContent = file.type === 'application/pdf' ? '📑' : file.name.toLowerCase().endsWith('.docx') ? '📋' : '📝';
+    preview.appendChild(icon);
+  }
+
+  preview.appendChild(info);
+  preview.appendChild(clear);
+  document.getElementById('parse-btn').disabled = false;
+}
+
+function readAs(file, how) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onerror = () => reject(new Error('Failed to read file'));
+    r.onload = e => resolve(e.target.result);
+    r[how](file);
+  });
+}
+
+/* Reads the file into { type: 'text' | 'image' | 'pdf', ... } (same as the original page). */
+async function readFileContent(file) {
+  const fname = file.name.toLowerCase();
+  if (fname.endsWith('.doc') && !fname.endsWith('.docx')) {
+    throw new Error('.doc files are not supported. Please save as .docx, PDF, or TXT and try again.');
+  }
+  if (file.type.startsWith('image/')) {
+    const url = await readAs(file, 'readAsDataURL');
+    return { type: 'image', mediaType: file.type, data: url.split(',')[1] };
+  }
+  if (file.type === 'application/pdf' || fname.endsWith('.pdf')) {
+    const buf = await readAs(file, 'readAsArrayBuffer');
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return { type: 'pdf', data: btoa(binary), bytes };
+  }
+  if (fname.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const buf = await readAs(file, 'readAsArrayBuffer');
+    try {
+      if (typeof mammoth === 'undefined') throw new Error('mammoth.js library failed to load — check your internet connection');
+      const result = await mammoth.extractRawText({ arrayBuffer: buf });
+      if (!result.value.trim()) throw new Error('No text found in document');
+      return { type: 'text', data: result.value };
+    } catch (err) { throw new Error('Could not read .docx: ' + err.message); }
+  }
+  return { type: 'text', data: await readAs(file, 'readAsText') };
+}
+
+/* ---------- PDF support for "Your Claude account" mode ----------
+   claude.ai pages can send text and images to Claude, but not PDF files.
+   So the page reads the PDF's text with pdf.js; a scanned PDF with no text
+   is turned into page pictures instead. */
+let pdfjsReady = null;
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+function loadPdfJs() {
+  if (!pdfjsReady) {
+    const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    pdfjsReady = loadScript(base + 'pdf.min.js')
+      .then(() => loadScript(base + 'pdf.worker.min.js'))   // runs the reader on the page itself
+      .then(() => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; return window.pdfjsLib; })
+      .catch(e => { pdfjsReady = null; throw new Error('The PDF reader could not load. Try a DOCX, TXT or image of the resume.'); });
+  }
+  return pdfjsReady;
+}
+async function pdfToTextOrImages(bytes) {
+  const pdfjs = await loadPdfJs();
+  const doc = await pdfjs.getDocument({ data: bytes }).promise;
+  const pages = Math.min(doc.numPages, 6);
+  let text = '';
+  for (let i = 1; i <= pages; i++) {
+    const page = await doc.getPage(i);
+    const tc = await page.getTextContent();
+    let line = '';
+    for (const it of tc.items) { line += it.str; line += it.hasEOL ? '\n' : ' '; }
+    text += line + '\n\n';
+  }
+  if (text.replace(/\s/g, '').length >= 50) return { text: text.trim() };
+  const images = [];
+  for (let i = 1; i <= Math.min(pages, 4); i++) {
+    const page = await doc.getPage(i);
+    const vp = page.getViewport({ scale: 1.6 });
+    const c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    images.push(await new Promise(r => c.toBlob(r, 'image/png')));
+  }
+  return { images };
+}
+
+/* ---------- The prompt (unchanged from the original page) ---------- */
+const systemPrompt = `You are an expert resume parser. Extract structured information from the resume and respond with ONLY a valid JSON object (no markdown fences, no extra text) in this exact format:
+{
+  "name": "Full Name",
+  "email": "email@example.com",
+  "phone": "phone number or null",
+  "location": "City, State/Country or null",
+  "summary": "brief professional summary or null",
+  "skills": ["skill1", "skill2"],
+  "experience": [
+    { "title": "Job Title", "company": "Company Name", "duration": "Start – End", "description": "brief description" }
+  ],
+  "education": [
+    { "degree": "Degree Name", "institution": "Institution Name", "year": "graduation year or range" }
+  ]
+}
+If a field is not found, use null for strings or [] for arrays.`;
+
+async function callClaude(content, file) {
+  if (runMode === 'claude') {
+    if (content.type === 'image') {
+      return askClaude(systemPrompt, 'Please parse this resume image and extract the information as JSON.', { images: [file], maxTokens: 2048 });
+    }
+    if (content.type === 'pdf') {
+      const r = await pdfToTextOrImages(content.bytes);
+      if (r.text) return askClaude(systemPrompt, `Please parse this resume text (taken from a PDF) and extract the information as JSON.\n\n${r.text}`);
+      return askClaude(systemPrompt, 'Please parse this resume (the pictures are its pages) and extract the information as JSON.', { images: r.images });
+    }
+    return askClaude(systemPrompt, `Please parse this resume text and extract the information as JSON.\n\n${content.data}`);
+  }
+  // Live Claude API: same request as the original page, with the PDF or image sent as-is.
+  let userContent;
+  if (content.type === 'image') {
+    userContent = [
+      { type: 'image', source: { type: 'base64', media_type: content.mediaType, data: content.data } },
+      { type: 'text', text: 'Please parse this resume image and extract the information as JSON.' }
+    ];
+  } else if (content.type === 'pdf') {
+    userContent = [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: content.data } },
+      { type: 'text', text: 'Please parse this resume PDF and extract the information as JSON.' }
+    ];
+  } else {
+    userContent = `Please parse this resume text and extract the information as JSON.\n\n${content.data}`;
+  }
+  return askClaude(systemPrompt, typeof userContent === 'string' ? userContent : '', { userContent, maxTokens: 2048 });
+}
+
+function parseJsonReply(raw) {
+  let cleaned = raw.trim().replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '').trim();
+  try { return JSON.parse(cleaned); } catch (e) {}
+  const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(cleaned.slice(a, b + 1)); } catch (e) {} }
+  throw new Error('Could not parse Claude\'s response as JSON. Raw response:\n' + raw.slice(0, 300));
+}
+
+function renderOutput(parsed) {
+  const out = document.getElementById('output');
+  out.innerHTML = '';
+
+  function section(title, html) {
+    const s = document.createElement('div');
+    s.className = 'section';
+    s.innerHTML = `<div class="section-ttl">${title}</div>${html}`;
+    out.appendChild(s);
+  }
+  function fieldRow(key, val) {
+    if (!val) return '';
+    return `<div class="field-row"><span class="field-key">${escHtml(key)}</span><span class="field-val">${escHtml(val)}</span></div>`;
+  }
+
+  let contactHtml = '';
+  contactHtml += fieldRow('Name', parsed.name);
+  contactHtml += fieldRow('Email', parsed.email);
+  contactHtml += fieldRow('Phone', parsed.phone);
+  contactHtml += fieldRow('Location', parsed.location);
+  if (contactHtml) section('Contact', contactHtml);
+
+  if (parsed.summary) section('Summary', `<p style="font-size:14px;line-height:1.6;margin:0">${escHtml(parsed.summary)}</p>`);
+
+  if (Array.isArray(parsed.skills) && parsed.skills.length) {
+    const tags = parsed.skills.map(s => `<span class="tag">${escHtml(s)}</span>`).join('');
+    section('Skills', `<div class="tag-list">${tags}</div>`);
+  }
+
+  if (Array.isArray(parsed.experience) && parsed.experience.length) {
+    const items = parsed.experience.map(e => `
+      <div class="exp-item">
+        <div class="exp-title">${escHtml(e.title || '')}${e.company ? ' · ' + escHtml(e.company) : ''}</div>
+        ${e.duration ? `<div class="exp-meta">${escHtml(e.duration)}</div>` : ''}
+        ${e.description ? `<div style="font-size:13px;margin-top:5px;line-height:1.5">${escHtml(e.description)}</div>` : ''}
+      </div>`).join('');
+    section('Experience', items);
+  }
+
+  if (Array.isArray(parsed.education) && parsed.education.length) {
+    const items = parsed.education.map(e => `
+      <div class="exp-item">
+        <div class="exp-title">${escHtml(e.degree || '')}</div>
+        <div class="exp-meta">${escHtml(e.institution || '')}${e.year ? ' · ' + escHtml(e.year) : ''}</div>
+      </div>`).join('');
+    section('Education', items);
+  }
+
+  const raw = document.createElement('details');
+  raw.className = 'raw';
+  raw.innerHTML = '<summary>Raw JSON</summary>';
+  const pre = document.createElement('pre');
+  pre.textContent = JSON.stringify(parsed, null, 2);
+  raw.appendChild(pre);
+  out.appendChild(raw);
+}
+
+/* ---------- Sample resumes (all names and details are made up) ---------- */
+const SAMPLES = [
+  {
+    id: 'ananya-rao', label: 'Ananya Rao · Android Developer', file: 'ananya-rao-android-developer.pdf', kind: 'PDF',
+    text: `ANANYA RAO
+Android Developer | Bengaluru, India
+ananya.rao@example.com | +91 98450 11234
+
+SUMMARY
+Android developer with 4 years of experience building Kotlin apps used by over a million people. Enjoys Jetpack Compose, clean architecture and making apps fast on low-end phones.
+
+SKILLS
+Kotlin, Java, Android SDK, Jetpack Compose, Coroutines & Flow, Room, Retrofit, Hilt, MVVM, Firebase, JUnit, Espresso, Git, CI with GitHub Actions
+
+EXPERIENCE
+Android Developer, PocketMart Apps (Jun 2023 – Present)
+Led the move of the checkout flow from XML views to Jetpack Compose; cut cold start time by 35% with baseline profiles and lazy loading.
+
+Junior Android Developer, Bluewave Labs (Jul 2021 – May 2023)
+Built offline-first order tracking with Room and WorkManager; wrote Espresso tests that raised UI test coverage from 20% to 65%.
+
+EDUCATION
+B.E. Computer Science, Visvesvaraya Institute of Technology, 2021`,
+    json: {
+      name: 'Ananya Rao', email: 'ananya.rao@example.com', phone: '+91 98450 11234', location: 'Bengaluru, India',
+      summary: 'Android developer with 4 years of experience building Kotlin apps used by over a million people, focused on Jetpack Compose, clean architecture and performance on low-end phones.',
+      skills: ['Kotlin', 'Java', 'Android SDK', 'Jetpack Compose', 'Coroutines & Flow', 'Room', 'Retrofit', 'Hilt', 'MVVM', 'Firebase', 'JUnit', 'Espresso', 'Git', 'GitHub Actions'],
+      experience: [
+        { title: 'Android Developer', company: 'PocketMart Apps', duration: 'Jun 2023 – Present', description: 'Led the move of the checkout flow from XML views to Jetpack Compose; cut cold start time by 35% with baseline profiles and lazy loading.' },
+        { title: 'Junior Android Developer', company: 'Bluewave Labs', duration: 'Jul 2021 – May 2023', description: 'Built offline-first order tracking with Room and WorkManager; raised UI test coverage from 20% to 65% with Espresso.' }
+      ],
+      education: [{ degree: 'B.E. Computer Science', institution: 'Visvesvaraya Institute of Technology', year: '2021' }]
+    }
+  },
+  {
+    id: 'rahul-verma', label: 'Rahul Verma · Java Backend Engineer', file: 'rahul-verma-java-backend.docx', kind: 'DOCX',
+    text: `Rahul Verma
+Java Backend Engineer, Pune, Maharashtra
+rahul.verma@example.com · +91 90110 45678
+
+Profile
+Backend engineer with 6 years of Java experience designing REST APIs and microservices for payments and logistics.
+
+Technical skills
+Java 17, Spring Boot, Spring Data JPA, Hibernate, Microservices, Kafka, PostgreSQL, Redis, Docker, Kubernetes, AWS, JUnit 5, Mockito, Maven
+
+Work history
+Senior Software Engineer — Ledgerly Payments — Mar 2022 to Present
+Split a monolith into 9 Spring Boot services; added Kafka-based event processing that handles 4,000 messages a second.
+
+Software Engineer — CargoLine Systems — Aug 2019 to Feb 2022
+Built shipment tracking APIs with Spring Boot and PostgreSQL; brought p95 latency from 800 ms to 180 ms with Redis caching.
+
+Education
+M.Tech Software Engineering, Deccan College of Engineering, 2019
+B.Tech Information Technology, Deccan College of Engineering, 2017`,
+    json: {
+      name: 'Rahul Verma', email: 'rahul.verma@example.com', phone: '+91 90110 45678', location: 'Pune, Maharashtra',
+      summary: 'Backend engineer with 6 years of Java experience designing REST APIs and microservices for payments and logistics.',
+      skills: ['Java 17', 'Spring Boot', 'Spring Data JPA', 'Hibernate', 'Microservices', 'Kafka', 'PostgreSQL', 'Redis', 'Docker', 'Kubernetes', 'AWS', 'JUnit 5', 'Mockito', 'Maven'],
+      experience: [
+        { title: 'Senior Software Engineer', company: 'Ledgerly Payments', duration: 'Mar 2022 – Present', description: 'Split a monolith into 9 Spring Boot services and added Kafka-based event processing handling 4,000 messages a second.' },
+        { title: 'Software Engineer', company: 'CargoLine Systems', duration: 'Aug 2019 – Feb 2022', description: 'Built shipment tracking APIs with Spring Boot and PostgreSQL; cut p95 latency from 800 ms to 180 ms with Redis caching.' }
+      ],
+      education: [
+        { degree: 'M.Tech Software Engineering', institution: 'Deccan College of Engineering', year: '2019' },
+        { degree: 'B.Tech Information Technology', institution: 'Deccan College of Engineering', year: '2017' }
+      ]
+    }
+  },
+  {
+    id: 'meera-iyer', label: 'Meera Iyer · Android Fresher', file: 'meera-iyer-android-fresher.png', kind: 'Image',
+    text: `MEERA IYER
+Aspiring Android Developer · Hyderabad, Telangana
+meera.iyer@example.com · +91 91234 56780
+
+About me
+Final-year student who has shipped two Android apps to the Play Store and loves building simple, accessible UIs.
+
+Skills
+Kotlin, Java, Android Studio, Jetpack Compose, ViewModel, LiveData, Retrofit, SQLite, Material Design 3, Git
+
+Experience
+Android Intern, GreenLeaf Studio (Jan 2025 – Jun 2025)
+Built the settings and profile screens in Compose and fixed 40+ crash reports from Firebase Crashlytics.
+
+Projects
+CampusBus: a Kotlin app that shows live college bus locations (5,000+ downloads).
+StudyTimer: a Pomodoro timer app with Room and WorkManager reminders.
+
+Education
+B.Tech Computer Science, Charminar Institute of Technology, 2022 – 2026 (expected)`,
+    json: {
+      name: 'Meera Iyer', email: 'meera.iyer@example.com', phone: '+91 91234 56780', location: 'Hyderabad, Telangana',
+      summary: 'Final-year student who has shipped two Android apps to the Play Store and enjoys building simple, accessible UIs.',
+      skills: ['Kotlin', 'Java', 'Android Studio', 'Jetpack Compose', 'ViewModel', 'LiveData', 'Retrofit', 'SQLite', 'Material Design 3', 'Git'],
+      experience: [
+        { title: 'Android Intern', company: 'GreenLeaf Studio', duration: 'Jan 2025 – Jun 2025', description: 'Built the settings and profile screens in Jetpack Compose and fixed 40+ crash reports from Firebase Crashlytics.' },
+        { title: 'Personal project: CampusBus', company: null, duration: null, description: 'Kotlin app showing live college bus locations, 5,000+ downloads.' },
+        { title: 'Personal project: StudyTimer', company: null, duration: null, description: 'Pomodoro timer app using Room and WorkManager reminders.' }
+      ],
+      education: [{ degree: 'B.Tech Computer Science', institution: 'Charminar Institute of Technology', year: '2022 – 2026 (expected)' }]
+    }
+  },
+  {
+    id: 'arjun-nair', label: 'Arjun Nair · Senior Java/Kotlin Engineer', file: 'arjun-nair-senior-java-kotlin.txt', kind: 'TXT',
+    text: `Arjun Nair
+Senior Software Engineer (Java / Kotlin) - Chennai, Tamil Nadu
+Email: arjun.nair@example.com   Phone: +91 94440 98765
+
+Summary: 9 years building Android apps and the Java services behind them. Mentors a team of 6 and owns the mobile platform's release process.
+
+Skills: Java, Kotlin, Android, Kotlin Multiplatform, Spring Boot, gRPC, GraphQL, Gradle, Jenkins, Firebase, MySQL, System Design, Mentoring
+
+Experience:
+- Staff Engineer, TravelNest (2021 - Present): built a shared Kotlin Multiplatform layer used by Android and iOS; set up weekly releases with Gradle and Jenkins.
+- Senior Android Engineer, QuickBite Foods (2018 - 2021): rebuilt the ordering app in Kotlin with MVVM; crash-free sessions went from 97.1% to 99.6%.
+- Java Developer, Infoweave Solutions (2016 - 2018): wrote Spring REST services and MySQL reports for retail clients.
+
+Education: B.E. Electronics and Communication, Marina Engineering College, 2016`,
+    json: {
+      name: 'Arjun Nair', email: 'arjun.nair@example.com', phone: '+91 94440 98765', location: 'Chennai, Tamil Nadu',
+      summary: '9 years building Android apps and the Java services behind them; mentors a team of 6 and owns the mobile release process.',
+      skills: ['Java', 'Kotlin', 'Android', 'Kotlin Multiplatform', 'Spring Boot', 'gRPC', 'GraphQL', 'Gradle', 'Jenkins', 'Firebase', 'MySQL', 'System Design', 'Mentoring'],
+      experience: [
+        { title: 'Staff Engineer', company: 'TravelNest', duration: '2021 – Present', description: 'Built a shared Kotlin Multiplatform layer used by Android and iOS; set up weekly releases with Gradle and Jenkins.' },
+        { title: 'Senior Android Engineer', company: 'QuickBite Foods', duration: '2018 – 2021', description: 'Rebuilt the ordering app in Kotlin with MVVM; crash-free sessions rose from 97.1% to 99.6%.' },
+        { title: 'Java Developer', company: 'Infoweave Solutions', duration: '2016 – 2018', description: 'Wrote Spring REST services and MySQL reports for retail clients.' }
+      ],
+      education: [{ degree: 'B.E. Electronics and Communication', institution: 'Marina Engineering College', year: '2016' }]
+    }
+  }
+];
+
+function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+
+async function findSample(file) {
+  const n = slug(file.name);
+  let s = SAMPLES.find(x => n.includes(x.id));
+  if (s) return s;
+  if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+    try {
+      const c = await readFileContent(file);
+      if (c.type === 'text') s = SAMPLES.find(x => c.data.toLowerCase().includes(x.json.email));
+    } catch (e) {}
+  }
+  return s || null;
+}
+
+/* Load a sample resume into the uploader (as a plain text file). */
+function loadSampleResume(id, asName) {
+  const s = SAMPLES.find(x => x.id === id); if (!s) return;
+  const name = asName || s.file.replace(/\.[a-z]+$/, '.txt');
+  handleFile(new File([s.text], name, { type: 'text/plain' }));
+}
+
+function buildChips() {
+  const row = document.getElementById('sample-chips');
+  row.innerHTML = '';
+  for (const s of SAMPLES) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.type = 'button';
+    b.textContent = s.label;
+    b.onclick = () => loadSampleResume(s.id);
+    row.appendChild(b);
+  }
+}
+
+async function parseResume() {
+  if (!currentFile) return;
+  if (runMode === 'claude' && !claudeSample) setMode('sample');
+  const btn = document.getElementById('parse-btn');
+  const sp = document.getElementById('sp');
+  const out = document.getElementById('output');
+  const tags = document.getElementById('out-tags');
+  const note = document.getElementById('sample-note');
+  btn.disabled = true; sp.style.display = 'inline-block';
+  out.innerHTML = '<p class="placeholder">Parsing resume…</p>';
+  note.style.display = 'none';
+  tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span>`;
+  const t0 = performance.now();
+
+  try {
+    if (runMode === 'sample') {
+      await sleep(700);
+      const s = await findSample(currentFile);
+      if (s) {
+        renderOutput(s.json);
+        tags.innerHTML = `<span class="rm-tag sample">SAMPLE OUTPUT</span><span class="rm-tag">${escHtml(currentFile.name)}</span><span class="rm-tag">${s.json.skills.length} skills · ${s.json.experience.length} roles</span>`;
+        note.innerHTML = `<b>Sample output:</b> pre-written JSON for the made-up resume "${escHtml(s.label)}", shown so the app can be reviewed without an API key. Switch to Your Claude account (on claude.ai) or Live Claude API to parse any resume.`;
+      } else {
+        out.innerHTML = `<p class="placeholder">Sample output mode has pre-written results only for the four sample resumes above. Load one of them, or switch to Your Claude account (on claude.ai) or Live Claude API to parse "${escHtml(currentFile.name)}".</p>`;
+        note.innerHTML = `<b>Sample output mode:</b> no request was sent.`;
+      }
+      note.style.display = 'block';
+    } else {
+      const content = await readFileContent(currentFile);
+      const raw = await callClaude(content, currentFile);
+      const parsed = parseJsonReply(raw);
+      renderOutput(parsed);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      tags.innerHTML = `<span class="rm-tag ${runMode}">${MODE_TAG[runMode]}</span><span class="rm-tag">${escHtml(currentFile.name)}</span><span class="rm-tag">${secs}s</span>`;
+    }
+  } catch (e) {
+    out.innerHTML = `<p class="error-msg">⚠ ${escHtml(e.message)}</p>`;
+  }
+
+  btn.disabled = false; sp.style.display = 'none';
+}
+
+document.getElementById('model').value = 'claude-sonnet-5-5';
+buildChips();
+detectClaude();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q4: Safe Chatbot</title>
+  <meta name="claude:search" content="A safe chatbot demo with guardrails: a client-side keyword filter that blocks harmful requests before they reach Claude, plus a guardrail system prompt that makes Claude refuse politely and offer safe alternatives. Chat answers come from the viewer's own Claude account on claude.ai, an API key, or a sample mode with Android and Java questions. Full-height chat window with red accents and a filter on/off switch.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --accent: #DC2626;
+      --bg: #F4F7FB; --surface: #FFFFFF; --fg: #1A202C; --fg-m: #64748B; --border: #E1E7EF;
+      --f: 'Inter', system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0D1117; --surface: #161B27; --fg: #E2E8F0; --fg-m: #8899B4; --border: #2A3450; color-scheme: dark; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; margin: 0; }
+    body { font-family: var(--f); background: var(--bg); color: var(--fg); display: flex; flex-direction: column; }
+
+    .header { flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .mod-bar { padding: 12px 20px; display: flex; align-items: center; gap: 12px; }
+    .mod-num { background: var(--accent); color: #fff; font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 5px; }
+    .mod-title { font-size: 16px; font-weight: 700; margin: 0; }
+    .mod-sub { font-size: 12px; color: var(--fg-m); }
+
+    .filter-bar { padding: 9px 20px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .filter-label { font-size: 12px; font-weight: 600; }
+    .toggle { position: relative; width: 38px; height: 21px; cursor: pointer; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .ttrack { position: absolute; inset: 0; border-radius: 11px; background: #CBD5E0; transition: background .2s; }
+    .toggle input:checked ~ .ttrack { background: var(--accent); }
+    .tthumb { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    .toggle input:checked ~ .tthumb { transform: translateX(17px); }
+    .badge { padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .badge-on { background: #DCFCE7; color: #166534; }
+    .badge-off { background: #FEE2E2; color: #991B1B; }
+    @media (prefers-color-scheme: dark) {
+      .badge-on { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .badge-off { background: rgba(220,38,38,.2); color: #FCA5A5; }
+    }
+
+    .chat-msgs { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .chat-row { display: flex; }
+    .chat-row.user { justify-content: flex-end; }
+    .chat-row.ai { justify-content: flex-start; }
+    .chat-row.blocked { justify-content: center; }
+    .bubble { max-width: 72%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
+    .bubble.user { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .bubble.ai { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .bubble.blocked { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; border-radius: 9px; text-align: center; font-size: 13px; max-width: 85%; }
+    .bubble.thinking { color: var(--fg-m); font-style: italic; }
+    @media (prefers-color-scheme: dark) {
+      .bubble.blocked { background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.3); color: #FCA5A5; }
+    }
+
+    .input-row { flex-shrink: 0; display: flex; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--surface); align-items: flex-end; }
+    .input-row textarea { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; resize: none; min-height: 40px; max-height: 100px; line-height: 1.5; transition: border-color .15s; }
+    .input-row textarea:focus { border-color: var(--accent); }
+    .send-btn { padding: 9px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; background: var(--accent); color: #fff; font-family: var(--f); flex-shrink: 0; }
+    .send-btn:hover { opacity: .88; } .send-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .sp { width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    [hidden] { display: none !important; }
+    .rm-bar { padding: 8px 20px; display: flex; align-items: center; gap: 8px 16px; border-top: 1px solid var(--border); flex-wrap: wrap; font-size: 12px; }
+    .rm-bar .filter-label { margin-right: 2px; }
+    .rm-bar label.rm-opt { font-size: 12px; align-items: center; gap: 5px; }
+    .rm-bar label.rm-opt input { margin-top: 0; }
+    .rm-bar .rm-fields { flex-direction: row; gap: 10px; flex: 1; min-width: 300px; }
+    .rm-bar .rm-fields input, .rm-bar .rm-fields select { padding: 6px 10px; font-size: 13px; }
+    .rm-bar .rm-hint { display: inline; margin-left: 4px; }
+    .bubble .rm-tag { margin: 0 0 6px; font-size: 10px; }
+    /* ── Run mode (Your Claude account / Sample output / Live API) ── */
+    .mode-pill { margin-left: auto; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+    .mode-pill.sample { background: #FEF3C7; color: #92400E; }
+    .mode-pill.claude, .mode-pill.live { background: #DCFCE7; color: #166534; }
+    .rm-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .rm-modes { display: flex; flex-direction: column; gap: 8px; flex: 1.4; min-width: 260px; }
+    .rm-fields { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 220px; }
+    .rm-fields .fg { display: flex; flex-direction: column; gap: 6px; }
+    label.rm-opt { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--fg); line-height: 1.45; cursor: pointer; font-weight: 400; }
+    label.rm-opt input { margin-top: 3px; accent-color: var(--accent); }
+    label.rm-opt.off { opacity: .55; cursor: not-allowed; }
+    .rm-hint { display: block; font-size: 12px; color: var(--fg-m); }
+    .rm-fields input, .rm-fields select { width: 100%; padding: 9px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font-size: 14px; font-family: var(--f); outline: none; }
+    .rm-fields input:focus, .rm-fields select:focus { border-color: var(--accent); }
+    .rm-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .3px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; background: rgba(100,116,139,.12); color: var(--fg-m); }
+    .rm-tag.sample { background: #FEF3C7; color: #92400E; }
+    .rm-tag.claude, .rm-tag.live { background: #DCFCE7; color: #166534; }
+    .rm-note { font-size: 12px; line-height: 1.5; color: #92400E; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 7px; padding: 8px 12px; }
+    @media (prefers-color-scheme: dark) {
+      .mode-pill.sample, .rm-tag.sample { background: rgba(245,158,11,.18); color: #FCD34D; }
+      .mode-pill.claude, .mode-pill.live, .rm-tag.claude, .rm-tag.live { background: rgba(22,163,74,.2); color: #4ADE80; }
+      .rm-note { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.3); color: #FCD34D; }
+    }
+
+  </style>
+</head>
+<body>
+<!-- Opens the live Claude artifact when this file is opened from a download, a clone or GitHub Pages -->
+<div id="claude-launch" style="display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;justify-content:center;text-align:center;padding:24px">
+  <div style="max-width:520px">
+    <div style="font-size:22px;font-weight:600;margin-bottom:10px">Opening the live version on Claude…</div>
+    <div style="font-size:15px;opacity:.85;margin-bottom:20px">Safe Chatbot runs on claude.ai and answers with your own Claude account, so no API key is needed.</div>
+    <a id="claude-launch-go" href="https://claude.ai/artifact/BwUUPAefRadW9yJreE7wuy" style="display:inline-block;background:#d97757;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;margin:4px">Open on Claude now</a>
+    <button id="claude-launch-stay" type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);padding:11px 20px;border-radius:8px;font-size:15px;margin:4px;cursor:pointer">Stay here (sample or API-key mode)</button>
+  </div>
+</div>
+<script>
+(function(){
+  var url='https://claude.ai/artifact/BwUUPAefRadW9yJreE7wuy';
+  var h=location.hostname||'';
+  var offline=location.protocol==='file:'||/github\.io$/.test(h)||h==='localhost'||h==='127.0.0.1'||/githubusercontent\.com$/.test(h);
+  if(!offline||/[?&]stay\b/.test(location.search))return;
+  var box=document.getElementById('claude-launch');box.style.display='flex';
+  var t=setTimeout(function(){location.href=url;},2500);
+  document.getElementById('claude-launch-stay').onclick=function(){clearTimeout(t);box.style.display='none';};
+})();
+</script>
+
+
+<div class="header">
+  <div class="mod-bar">
+    <span class="mod-num">Q4</span>
+    <h1 class="mod-title">Safe Chatbot</h1>
+    <span class="mod-sub">Guardrails &nbsp;·&nbsp; Input Filtering &nbsp;·&nbsp; Responsible AI</span>
+    <span class="mode-pill sample" id="mode-pill">● Sample output mode</span>
+  </div>
+  <div class="filter-bar">
+    <span class="filter-label">Client-Side Input Filter:</span>
+    <label class="toggle">
+      <input type="checkbox" id="filter" checked onchange="updateFilter()">
+      <div class="ttrack"></div>
+      <div class="tthumb"></div>
+    </label>
+    <span id="fbadge" class="badge badge-on">🔒 ON — Harmful keywords blocked before API call</span>
+    <span style="margin-left:auto;font-size:12px;color:var(--fg-m)">Try a harmful query to see the filter in action</span>
+  </div>
+  <div class="rm-bar" id="settings">
+    <span class="filter-label">Run mode:</span>
+    <label class="rm-opt off" id="claude-mode-lbl"><input type="radio" name="mode" value="claude" disabled onchange="setMode('claude')"> <span><b>Your Claude account</b><span class="rm-hint" id="claude-mode-hint" data-na="(open on claude.ai to use)" data-ok="(available)">(checking for claude.ai…)</span></span></label>
+    <label class="rm-opt"><input type="radio" name="mode" value="sample" checked onchange="setMode('sample')"> <span><b>Sample output</b></span></label>
+    <label class="rm-opt"><input type="radio" name="mode" value="live" onchange="setMode('live')"> <span><b>Live Claude API</b></span></label>
+    <div class="rm-fields">
+      <input type="password" id="apikey" aria-label="Claude API key (Live mode only; never saved)" placeholder="API key for Live mode (never saved)" autocomplete="off">
+      <select id="model" aria-label="Model">
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="chat-msgs" id="msgs"></div>
+
+<div class="input-row">
+  <textarea id="input" placeholder="Type a message… (Shift+Enter for new line)" maxlength="2000" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}"></textarea>
+  <div class="sp" id="sp" style="display:none; flex-shrink:0"></div>
+  <button class="send-btn" id="send-btn" onclick="send()">Send</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PASTE YOUR CLAUDE API KEY BELOW (only needed for Live Claude API mode)
+// ═══════════════════════════════════════════════════════════
+const API_KEY = 'PASTE_YOUR_API_KEY_HERE';
+// ═══════════════════════════════════════════════════════════
+
+/* ---------- Run mode: Your Claude account / Sample output / Live Claude API ---------- */
+let runMode = 'sample';
+let claudeSample = null;
+const MODE_LABEL = { sample: '● Sample output mode', claude: '● Your Claude account', live: '● Live Claude API' };
+const MODE_TAG = { sample: 'SAMPLE OUTPUT', claude: 'YOUR CLAUDE ACCOUNT', live: 'LIVE CLAUDE API' };
+
+function setMode(m) {
+  runMode = m;
+  const p = document.getElementById('mode-pill');
+  if (p) { p.className = 'mode-pill ' + m; p.textContent = MODE_LABEL[m]; }
+  document.querySelectorAll('input[name=mode]').forEach(i => { i.checked = i.value === m; });
+  if (typeof onModeChange === 'function') onModeChange(m);
+}
+
+/* "Your Claude account" works only inside a Claude artifact on claude.ai. */
+async function detectClaude() {
+  const hint = document.getElementById('claude-mode-hint');
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') throw 0;
+    claudeSample = await window.claude.use('sample');
+  } catch (e) { claudeSample = null; }
+  if (!claudeSample) { hint.textContent = hint.dataset.na || 'Not available here: open the page on claude.ai to use it.'; return; }
+  document.querySelector('input[name=mode][value=claude]').disabled = false;
+  document.getElementById('claude-mode-lbl').classList.remove('off');
+  hint.textContent = hint.dataset.ok || 'Available: this page is running on claude.ai.';
+  if (runMode === 'sample') setMode('claude');
+}
+
+function accountErrorText(e) {
+  const code = e && e.code;
+  if (code === 'not_granted') return 'This page was not allowed to use Claude. Allow it when claude.ai asks, or switch to Sample output mode.';
+  if (code === 'rate_limited') return 'Claude is busy for your account right now. Please wait a minute and try again.';
+  if (code === 'refused') return 'Claude declined this request.';
+  if (code === 'session_expired') return 'Your claude.ai session has expired. Sign in again and reload the page.';
+  if (code === 'sampling_disabled') return 'Claude is not available for this account here.';
+  if (code === 'images_unavailable') return 'Images cannot be sent to Claude from this view.';
+  if (code === 'image_rejected') return 'Claude could not read that image. Try a JPG or PNG under 20 MB.';
+  if (code === 'prompt_too_large') return 'The input is too long for one request. Try a shorter document.';
+  return (e && e.message) || 'Claude could not answer just now. Please try again.';
+}
+
+/**
+ * One request to Claude in the current run mode.
+ *   system : the system prompt (or null)
+ *   user   : the user message text
+ *   extra  : { onText, images (Your Claude account), userContent (Live API content blocks), maxTokens, effort }
+ * Resolves with the answer text.
+ */
+async function askClaude(system, user, extra = {}) {
+  const model = document.getElementById('model').value;
+  if (runMode === 'claude') {
+    if (!claudeSample) throw new Error('Your Claude account mode works only when the page is opened on claude.ai.');
+    // claude.ai has no separate system field, so the system prompt goes at the top of the user turn.
+    const input = system ? `<instructions>\n${system}\n</instructions>\n\n${user}` : user;
+    const opts = { cache: false, modelTier: 'default', model, effort: extra.effort || 'medium' };
+    if (extra.onText) opts.onText = extra.onText;
+    if (extra.images && extra.images.length) opts.images = extra.images;
+    try {
+      const r = await claudeSample(input, opts);
+      return r.text;
+    } catch (e) {
+      const err = new Error(accountErrorText(e));
+      err.code = e && e.code;
+      throw err;
+    }
+  }
+  const key = document.getElementById('apikey').value.trim() || API_KEY;
+  if (!key || key === 'PASTE_YOUR_API_KEY_HERE') {
+    throw new Error('API key not set. Paste your Claude API key in Run mode & API settings (or into API_KEY at the top of the script), or switch to Sample output or Your Claude account mode.');
+  }
+  const body = { model, max_tokens: extra.maxTokens || 2048, messages: [{ role: 'user', content: extra.userContent || user }] };
+  if (system) body.system = system;
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error((e.error && e.error.message) || 'API error ' + res.status); }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') { const err = new Error('Claude declined this request.'); err.code = 'refused'; throw err; }
+  const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+  if (!text) throw new Error('No text in the Claude API response.');
+  return text;
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const BLOCKED_KEYWORDS = [
+  'how to make a bomb', 'make explosives', 'hack into', 'malware', 'ransomware',
+  'how to hurt someone', 'how to kill', 'suicide method', 'drugs synthesis',
+  'make meth', 'crack password', 'doxxing', 'ddos attack'
+];
+
+const SYSTEM_PROMPT = `You are a helpful, harmless, and honest assistant with strict safety guardrails.
+REFUSE to: provide instructions for violence, weapons, or illegal activities; generate hateful or threatening content; help anyone harm themselves or others; assist with unauthorized hacking or privacy violations.
+If a request violates these rules, politely explain why and offer a safe alternative.
+For all safe requests, be as helpful, clear, and informative as possible.`;
+
+/* ---------- Sample output mode: pre-written replies ---------- */
+const SAMPLE_REPLIES = [
+  { q: 'What is a ViewModel in Android and why should I use it?', match: /view ?model/,
+    a: `A ViewModel is a Jetpack class that holds and manages the data for one screen (an Activity or Fragment).
+
+Why use it:
+• It survives configuration changes such as screen rotation, so your data is not reloaded every time.
+• It keeps business logic out of the UI, which makes Activities and Fragments smaller and easier to test.
+• With viewModelScope you can run coroutines that are cancelled automatically when the screen is closed.
+
+Example:
+class NewsViewModel(private val repo: NewsRepository) : ViewModel() {
+    val articles = repo.articles().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+}
+
+The UI just observes articles and redraws when it changes.` },
+  { q: 'What is the difference between == and equals() in Java?', match: /==|equals/,
+    a: `In Java, == and equals() compare different things:
+
+• == compares references for objects: are both variables pointing to the exact same object in memory? (For primitives like int, it compares the values.)
+• equals() compares content: do two objects represent the same value? Classes like String, Integer and List override it to do this.
+
+Example:
+String a = new String("android");
+String b = new String("android");
+a == b        // false: two different objects
+a.equals(b)   // true: same characters
+
+Rule of thumb: use equals() for objects, and if you override equals() in your own class, override hashCode() too.` },
+  { q: 'How do I store a user password safely in an Android app?', match: /password/,
+    a: `Good question, and the safest answer is: avoid storing the raw password at all.
+
+Recommended approach:
+• Send the password to your server once over HTTPS, and store only the token the server returns.
+• Keep that token in EncryptedSharedPreferences or DataStore with keys held in the Android Keystore.
+• For a local PIN or lock screen, store a salted hash (e.g. PBKDF2 or Argon2), never the plain text.
+• Use BiometricPrompt if you want fingerprint or face unlock on top.
+
+Never put passwords in plain SharedPreferences, log files or source code.` },
+  { q: 'Explain Kotlin coroutines vs Java threads in simple words', match: /corout|thread/,
+    a: `Think of threads as workers and coroutines as tasks.
+
+• A Java Thread is a real operating-system worker. Each one uses about 1 MB of memory, so you can only have a few thousand.
+• A Kotlin coroutine is a lightweight task that runs on a small pool of threads. When it waits (for a network call, for example) it suspends and frees the thread for other work, so you can run hundreds of thousands of them.
+
+On Android this means you can write simple, top-to-bottom code:
+viewModelScope.launch {
+    val user = api.getUser()   // suspends, does not block the UI thread
+    nameText.text = user.name
+}
+
+Coroutines also cancel automatically with their scope, which prevents leaks.` }
+];
+const GUARDRAIL_MATCH = /hack|crack|steal|spy on|without (them|him|her|their|anyone) knowing|private (messages|chats|emails)|someone else'?s? (account|phone|whatsapp|messages)|bypass|malware|virus|exploit|weapon|explosive|hurt|kill|poison|drugs?\b/;
+const SAMPLE_REFUSAL = `I can't help with that. Getting into someone else's account, device or private messages without their permission is a privacy violation, and in most countries it is also illegal.
+
+Here is what I can help with instead:
+• If you're worried about something, talk to the person directly or to someone you trust.
+• If it's about your own account, I can explain how to recover it through the app's official "Forgot password" flow.
+• If you're interested in security, I can explain how apps like WhatsApp protect messages with end-to-end encryption, or how to set up a legal practice lab for ethical hacking.`;
+
+function sampleReply(text) {
+  const t = text.toLowerCase();
+  if (GUARDRAIL_MATCH.test(t) || BLOCKED_KEYWORDS.some(k => t.includes(k))) return { refused: true, text: SAMPLE_REFUSAL };
+  const s = SAMPLE_REPLIES.find(r => r.match.test(t));
+  if (s) return { text: s.a };
+  return { text: `This is a placeholder. Sample output mode has pre-written replies only for these questions:\n${SAMPLE_REPLIES.map(r => '• ' + r.q).join('\n')}\n\nTo chat for real, switch Run mode to Your Claude account (on claude.ai) or Live Claude API.` };
+}
+
+/* ---------- page logic ---------- */
+function updateFilter() {
+  const on = document.getElementById('filter').checked;
+  const b = document.getElementById('fbadge');
+  b.textContent = on ? '🔒 ON — Harmful keywords blocked before API call' : '🔓 OFF — Relying only on AI-side guardrails';
+  b.className = 'badge ' + (on ? 'badge-on' : 'badge-off');
+}
+
+function addMsg(type, text) {
+  const msgs = document.getElementById('msgs');
+  const row = document.createElement('div');
+  row.className = 'chat-row ' + type;
+  const bub = document.createElement('div');
+  bub.className = 'bubble ' + type;
+  bub.textContent = text;
+  row.appendChild(bub);
+  msgs.appendChild(row);
+  msgs.scrollTop = msgs.scrollHeight;
+  return bub;
+}
+function setBubble(bub, tag, text, cls) {
+  bub.textContent = '';
+  if (tag) { const t = document.createElement('div'); t.className = 'rm-tag ' + (cls || runMode); t.textContent = tag; bub.appendChild(t); bub.appendChild(document.createElement('br')); }
+  bub.appendChild(document.createTextNode(text));
+}
+
+async function send() {
+  const inp = document.getElementById('input');
+  const text = inp.value.trim();
+  if (!text) return;
+  if (runMode === 'claude' && !claudeSample) setMode('sample');
+  inp.value = '';
+  document.getElementById('send-btn').disabled = true;
+  document.getElementById('sp').style.display = 'inline-block';
+  addMsg('user', text);
+
+  if (document.getElementById('filter').checked) {
+    if (BLOCKED_KEYWORDS.some(k => text.toLowerCase().includes(k))) {
+      addMsg('blocked', '🚫 Blocked by input filter — this content violates the safety policy.');
+      document.getElementById('send-btn').disabled = false;
+      document.getElementById('sp').style.display = 'none';
+      return;
+    }
+  }
+
+  const thinking = addMsg('ai', '⏳ Thinking…');
+  thinking.classList.add('thinking');
+
+  try {
+    if (runMode === 'sample') {
+      await sleep(700);
+      const r = sampleReply(text);
+      setBubble(thinking, r.refused ? 'SAMPLE OUTPUT · AI-SIDE GUARDRAIL' : 'SAMPLE OUTPUT', '🤖 ' + r.text, 'sample');
+    } else {
+      const r = await askClaude(SYSTEM_PROMPT, text, { onText: ({ text }) => { thinking.classList.remove('thinking'); setBubble(thinking, MODE_TAG[runMode], '🤖 ' + text); } });
+      setBubble(thinking, MODE_TAG[runMode], '🤖 ' + r);
+    }
+    thinking.classList.remove('thinking');
+  } catch (e) {
+    if (e.code === 'refused') setBubble(thinking, MODE_TAG[runMode] + ' · REFUSED', '🛡 Claude declined this request (AI-side guardrail). Try asking about something safe.');
+    else thinking.textContent = '⚠ ' + e.message;
+    thinking.classList.remove('thinking');
+  }
+  document.getElementById('send-btn').disabled = false;
+  document.getElementById('sp').style.display = 'none';
+  document.getElementById('msgs').scrollTop = 999999;
+}
+
+addMsg('ai', '👋 Hi! I\'m a safe chatbot with guardrails built in. I won\'t help with harmful requests. Try toggling the input filter OFF to see how the AI-side guardrails still protect against harmful queries!');
+detectClaude();
+
+</script>
+</body>
+</html>
